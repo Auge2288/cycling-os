@@ -1,0 +1,1011 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#0a0806">
+<title>Cycling OS</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='16' fill='%23f26a2e'/%3E%3Cpath d='M18 5L9 18h6l-1 9 9-13h-6z' fill='%231c0d03'/%3E%3C/svg%3E">
+<style>
+:root { color-scheme: dark; --amber: #f5b93a; --orange: #f26a2e; --warm: #fff1dc; --cool: #9fb3c8; --muted: #c9bfae; --dim: #a89d8c; --line: rgba(255,240,215,.14); }
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; }
+body { background: #0a0806; color: var(--warm); font: 13px/1.35 "Avenir Next", "SF Pro Display", -apple-system, "Segoe UI", "Helvetica Neue", sans-serif; font-variant-numeric: tabular-nums; overflow: hidden; -webkit-text-size-adjust: 100%; }
+button, input { font: inherit; color: inherit; }
+button { border: 0; background: none; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+[hidden] { display: none !important; }
+canvas { display: block; }
+.sky, .photo, .vignette, .grain { position: fixed; inset: 0; pointer-events: none; }
+.sky { background: radial-gradient(46% 40% at 56% 24%, rgba(242,106,46,.40), rgba(242,106,46,0)), radial-gradient(60% 52% at 16% 88%, rgba(122,70,34,.50), rgba(122,70,34,0)), radial-gradient(56% 50% at 94% 74%, rgba(84,80,74,.50), rgba(84,80,74,0)), #0a0806; }
+.photo { background: center / cover no-repeat; filter: brightness(.82); -webkit-mask: radial-gradient(ellipse 78% 74% at 50% 42%, #000 34%, transparent 100%); mask: radial-gradient(ellipse 78% 74% at 50% 42%, #000 34%, transparent 100%); opacity: .8; }
+.vignette { background: radial-gradient(ellipse 76% 76% at 50% 46%, transparent 48%, rgba(4,3,2,.82)); }
+.grain { opacity: .07; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E"); }
+html { overflow: hidden; }
+.wide #stage { position: absolute; left: 50%; top: 50%; width: 1440px; height: 1080px; transform-origin: 0 0; }
+
+.brand { position: absolute; left: 25px; top: 18px; display: flex; gap: 12px; align-items: center; }
+.signet { width: 44px; height: 44px; border-radius: 50%; background: radial-gradient(circle at 34% 28%, #ffc37a, var(--orange) 58%, #a63c10); box-shadow: 0 0 26px rgba(242,106,46,.55); display: grid; place-items: center; }
+.signet svg { width: 28px; height: 28px; }
+.brand b { display: block; font-size: 21px; font-weight: 600; letter-spacing: -.01em; line-height: 1.1; }
+.brand small { font-size: 11px; letter-spacing: .16em; color: var(--muted); }
+.greet { position: absolute; left: 430px; width: 580px; top: 16px; text-align: center; }
+.greet h1 { font-size: 23px; font-weight: 500; letter-spacing: -.01em; line-height: 1.2; }
+.greet p { color: var(--muted); font-size: 13px; margin-top: 2px; }
+.demo-flag { display: inline-block; margin-top: 6px; padding: 3px 14px; border-radius: 99px; background: var(--amber); color: #201300; font-weight: 700; letter-spacing: .1em; font-size: 12px; }
+.rider { position: absolute; right: 24px; top: 18px; display: flex; gap: 11px; align-items: center; text-align: left; padding: 0; }
+.rider i { width: 44px; height: 44px; border-radius: 50%; background: rgba(255,240,215,.13); border: 1px solid rgba(255,240,215,.4); display: grid; place-items: center; font-style: normal; font-size: 18px; font-weight: 600; }
+.rider b { display: block; font-size: 15px; font-weight: 600; }
+.rider small { color: var(--muted); font-size: 12px; }
+.pills { position: absolute; right: 25px; top: 480px; display: flex; gap: 8px; }
+.view:not(.overview) ~ .pills { top: 76px; }
+.pill, .home { min-height: 32px; padding: 0 14px; border-radius: 99px; background: rgba(60,56,44,.62); border: 1px solid var(--line); font-size: 13px; font-weight: 500; transition: background .2s; display: inline-flex; align-items: center; color: inherit; text-decoration: none; }
+.pill:hover, .home:hover { background: rgba(110,102,80,.7); }
+.pill.main { background: var(--amber); color: #201300; border-color: transparent; font-weight: 600; }
+.home { position: absolute; left: 276px; top: 24px; }
+
+nav { position: absolute; left: 25px; top: 92px; display: flex; flex-direction: column; gap: 14px; z-index: 5; }
+nav :is(button, a) { color: inherit; text-decoration: none; width: 48px; height: 48px; padding: 0; border-radius: 50%; background: linear-gradient(160deg, rgba(110,106,86,.55), rgba(50,50,39,.6)); border: 1px solid var(--line); display: grid; place-items: center; transition: background .25s, color .25s; }
+nav svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+nav span { position: absolute; left: 58px; padding: 4px 10px; border-radius: 9px; background: #2c281e; font-size: 12px; opacity: 0; pointer-events: none; transition: opacity .15s; white-space: nowrap; }
+nav :is(button, a):hover span, nav :is(button, a):focus-visible span { opacity: 1; }
+nav :is(button, a)[aria-current] { background: #fff; color: #17120a; }
+
+[data-rad] { display: contents; }
+.hero { position: absolute; left: 100px; top: 70px; width: 1336px; height: 400px; }
+.hero canvas { mix-blend-mode: screen; width: 100%; height: 100%; cursor: crosshair; touch-action: pan-y; }
+.hero-info { position: absolute; left: 14px; bottom: 0; width: 290px; pointer-events: none; }
+.hero-info h2 { font-size: 26px; font-weight: 500; letter-spacing: -.02em; }
+.hero-info p { color: var(--muted); }
+.hero-info .big { color: var(--warm); font-size: 15px; margin: 2px 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 3px 14px; margin: 6px 0 0; padding: 0; list-style: none; color: var(--muted); font-size: 12px; }
+.legend li::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--c); box-shadow: 0 0 8px var(--c); margin-right: 6px; }
+.glass { background: linear-gradient(160deg, rgba(96,94,76,.50), rgba(50,50,39,.56)); -webkit-backdrop-filter: blur(26px) saturate(1.15); backdrop-filter: blur(26px) saturate(1.15); box-shadow: 0 18px 40px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,244,222,.24), inset 0 0 0 1px rgba(255,240,215,.07); }
+.star-tip { position: absolute; left: 0; top: 0; width: 212px; padding: 11px 14px; border-radius: 16px; pointer-events: none; font-size: 12px; background: linear-gradient(160deg, rgba(72,68,52,.82), rgba(36,34,26,.86)); }
+.star-tip b { font-size: 14px; font-weight: 600; }
+.star-tip dl, .pop dl { display: grid; grid-template-columns: 1fr auto; gap: 1px 10px; margin-top: 5px; color: var(--muted); }
+.star-tip dd, .pop dd { margin: 0; color: var(--warm); font-weight: 600; text-align: right; }
+.flag { color: #ff9b68; font-weight: 600; margin-top: 5px; }
+
+.card { position: absolute; border-radius: 28px; padding: 16px 20px; overflow: hidden; display: flex; flex-direction: column; }
+.card::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(105deg, transparent 40%, rgba(255,240,214,.075) 50%, transparent 60%) 0 0 / 300% 100% no-repeat; animation: sheen 16s ease-in-out infinite; animation-delay: var(--d); }
+@keyframes sheen { 0%, 20% { background-position: 130% 0; } 70%, 100% { background-position: -30% 0; } }
+.enter .card { animation: rise .8s cubic-bezier(.16,1,.3,1) both; animation-delay: var(--d); }
+@keyframes rise { from { opacity: 0; transform: translateY(18px); } }
+.card header { display: flex; align-items: center; gap: 10px; min-height: 32px; flex: none; }
+.card header i { width: 32px; height: 32px; border-radius: 11px; background: rgba(255,240,215,.13); display: grid; place-items: center; flex: none; }
+.card header svg { width: 18px; height: 18px; fill: none; stroke: var(--amber); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.card h2 { font-size: 16px; font-weight: 600; letter-spacing: -.005em; }
+.card header > span { margin-left: auto; color: var(--muted); font-size: 12px; text-align: right; }
+.body { flex: 1; min-height: 0; margin-top: 8px; position: relative; }
+.body svg, .body canvas { display: block; }
+.n { font-size: 34px; font-weight: 300; letter-spacing: -.03em; line-height: 1; }
+.n.xl { font-size: 54px; }
+.n.m { font-size: 23px; font-weight: 400; }
+.u { font-size: 12px; color: var(--muted); }
+.why { color: var(--muted); font-size: 12.5px; max-width: 62ch; }
+.row { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
+.stat b { display: block; }
+.foot { position: absolute; left: 0; right: 0; bottom: 0; }
+.tick { fill: var(--dim); font-size: 11px; }
+.week-nav { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; font-size: 12px; color: var(--muted); }
+.week-nav :is(button, a) { width: 28px; height: 28px; padding: 0; border-radius: 50%; font-size: 17px; line-height: 1; }
+.week-nav :is(button, a):hover:not(:disabled) { background: rgba(255,240,215,.14); }
+.week-nav :is(button, a):disabled { opacity: .3; cursor: default; }
+.slots { display: grid; grid-template-columns: 54px repeat(7, 1fr); grid-template-rows: 15px repeat(3, 1fr); height: calc(100% - 42px); font-size: 11px; color: var(--dim); }
+.slots > * { border-bottom: 1px solid rgba(255,240,215,.07); }
+.slots .day { text-align: center; }
+.slots .now { color: var(--amber); font-weight: 700; }
+.cell { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 2px; }
+.bead { height: 9px; min-width: 9px; padding: 0; border-radius: 9px; background: var(--c); box-shadow: 0 0 10px -1px var(--c); position: relative; }
+.bead::after { content: ""; position: absolute; inset: -5px -3px; }
+.pop { position: fixed; z-index: 20; padding: 10px 14px; border-radius: 14px; background: #2f2b20; box-shadow: 0 12px 30px rgba(0,0,0,.5); font-size: 12px; pointer-events: none; min-width: 170px; }
+.scroll { height: 100%; overflow: auto; scrollbar-width: thin; scrollbar-color: rgba(255,240,215,.3) transparent; }
+table { width: 100%; border-collapse: collapse; }
+th { position: sticky; top: 0; background: #37342a; text-align: right; font-weight: 500; color: var(--muted); padding: 6px 10px; font-size: 12px; }
+td { text-align: right; padding: 7px 10px; border-top: 1px solid rgba(255,240,215,.08); white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+.bars { display: grid; gap: 9px; padding: 0; list-style: none; }
+.bars li { display: grid; grid-template-columns: 1fr auto; gap: 1px 10px; }
+.bars u { grid-column: 1 / -1; height: 5px; border-radius: 5px; background: linear-gradient(90deg, var(--amber), var(--orange)); width: var(--w); min-width: 4px; }
+.bars span { color: var(--muted); }
+form.profile { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+form.profile label { color: var(--muted); font-size: 12px; }
+form.profile input { width: 100%; margin-top: 4px; height: 42px; border-radius: 12px; border: 1px solid rgba(255,240,215,.26); background: rgba(12,10,7,.45); padding: 0 12px; font-size: 17px; color: var(--warm); }
+.note { padding: 9px 13px; border-radius: 13px; background: rgba(245,185,58,.15); margin-top: 10px; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.stack > * + * { margin-top: 9px; }
+.split { display: flex; gap: 22px; align-items: center; height: 100%; }
+.split.tall { flex-direction: column; gap: 10px; }
+.zone-list { flex: 1; width: 100%; display: grid; gap: 0; }
+.zone-list div { display: grid; grid-template-columns: 12px 26px 1fr auto 44px; gap: 8px; align-items: center; padding: 5px 0; border-top: 1px solid rgba(255,240,215,.08); }
+.zone-list s { width: 9px; height: 9px; border-radius: 50%; background: var(--c); box-shadow: 0 0 8px var(--c); }
+.zone-list b { font-weight: 600; text-align: right; }
+#status { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 30; padding: 10px 18px; border-radius: 14px; background: #3a3526; box-shadow: 0 12px 30px rgba(0,0,0,.5); max-width: min(92vw, 620px); }
+#status.bad { background: #6e2a12; }
+
+html:has(> .mobile) { overflow: hidden auto; scrollbar-width: none; }
+.mobile { overflow: visible; }
+.mobile .body svg { max-width: 100%; }
+.mobile #stage { position: relative; left: 0; top: 0; width: auto; max-width: 600px; margin: 0 auto; height: auto; transform: none !important; padding: calc(14px + env(safe-area-inset-top)) 14px calc(96px + env(safe-area-inset-bottom)); }
+.mobile .brand, .mobile .rider, .mobile .greet, .mobile .hero, .mobile .card, .mobile .pills, .mobile .home { position: relative; inset: auto; width: auto; }
+.mobile .top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+.mobile .greet { order: 5; flex: 1 0 100%; text-align: left; }
+.mobile .home { order: 4; min-height: 44px; }
+.mobile .pills { margin: 12px 0 16px; top: 0 !important; }
+.mobile .pill { min-height: 44px; }
+.mobile .hero { margin: 6px -14px 0; height: auto; }
+.mobile .hero canvas { height: 330px; }
+.mobile .hero-info { position: static; width: auto; padding: 0 14px; }
+.mobile .card { margin-bottom: 14px; padding: 16px; border-radius: 24px; }
+.mobile nav { position: fixed; left: 0; right: 0; bottom: 0; top: auto; flex-direction: row; justify-content: space-around; gap: 0; padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); background: rgba(22,18,12,.94); }
+.mobile nav :is(button, a) { width: 62px; height: auto; min-height: 50px; border-radius: 15px; background: none; border: 0; gap: 2px; padding: 5px 0; }
+.mobile nav :is(button, a)[aria-current] { background: #fff; }
+.mobile nav span { position: static; opacity: 1; background: none; padding: 0; font-size: 10.5px; }
+.mobile form.profile { grid-template-columns: 1fr; }
+.mobile td { white-space: normal; padding: 7px 4px; }
+.mobile .scroll { height: auto; max-height: 420px; }
+.mobile .foot { position: static; margin-top: 10px; }
+.mobile .week-nav :is(button, a) { width: 44px; height: 44px; }
+.mobile .greet h1 { font-size: 24px; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="sky"></div><div class="photo" hidden></div><div class="vignette"></div><div class="grain"></div>
+<div id="stage"></div>
+<div class="pop" hidden></div>
+<p id="status" role="status" hidden></p>
+<input type="file" id="files" accept=".csv,.gpx,.fit,.json,.gz" multiple hidden aria-label="Trainingsdateien">
+<input type="file" id="photo" accept="image/*" hidden aria-label="Hintergrundfoto">
+<script>
+// Rechenteil: liest Dateien ein und rechnet. Keine Darstellung, kein Speicher, kein Netz.
+window.CyclingOS = (() => {
+  const MIN = 60000, HOUR = 60 * MIN, DAY = 24 * HOUR;
+  const sum = (list) => list.reduce((a, b) => a + b, 0), mean = (list) => sum(list) / list.length;
+  const midnight = (t) => new Date(t).setHours(0, 0, 0, 0);
+  const shift = (t, days) => { const d = new Date(t); d.setDate(d.getDate() + days); return d.getTime(); };
+  const clean = (t) => Object.fromEntries(Object.entries(t).filter(([, v]) => v !== null && v !== undefined && !Number.isNaN(v)));
+
+  // ---- Einzelne Werte lesen
+  function toNumber(value, decimal = '.') {
+    if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+    let text = String(value ?? '').trim().replace(/[\s\u00a0'’]/g, '').replace(/[a-z%°/²]+$/i, '');
+    text = decimal === ',' ? text.replaceAll('.', '').replace(',', '.') : text.replaceAll(',', '');
+    return /^-?\d*\.?\d+$/.test(text) ? Number(text) : null;
+  }
+  // Je Spalte entscheiden: Strava mischt Punkt und Komma in einer Datei.
+  function decimalOf(values, fallback) {
+    let guess = null;
+    for (const v of values) {
+      const text = String(v ?? '').trim(), dot = text.lastIndexOf('.'), comma = text.lastIndexOf(',');
+      if (dot >= 0 && comma >= 0) return dot > comma ? '.' : ',';
+      const at = Math.max(dot, comma);
+      if (at >= 0 && !/^\D?\d{3}\D*$/.test(text.slice(at))) guess = text[at];
+    }
+    return guess ?? fallback;
+  }
+  // Sekunden, Millisekunden, Minuten, hh:mm:ss, ISO-Dauer oder "1h 2m". Ohne Einheit entscheidet das Tempo.
+  function toSeconds(value, km = null, header = '', decimal = '.') {
+    const text = String(value ?? '').trim();
+    if (!text) return null;
+    const words = text.match(/^P?T?(?:(\d+)\s*h(?:rs?|ours?|\b)?)?\s*(?:(\d+)\s*m(?:in)?)?\s*(?:([\d.]+)\s*s(?:ec)?)?$/i);
+    if (words && (words[1] || words[2] || words[3])) return Number(words[1] ?? 0) * 3600 + Number(words[2] ?? 0) * 60 + Number(words[3] ?? 0);
+    const speed = (s) => (km && s ? km / (s / 3600) : null);
+    if (/^\d+(:\d+){1,2}([.,]\d+)?$/.test(text)) {
+      const parts = text.replace(',', '.').split(':').map(Number);
+      if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+      const short = parts[0] * 60 + parts[1];
+      return speed(short) > 90 ? short * 60 : short;
+    }
+    const n = toNumber(text, decimal);
+    if (n === null || n < 0) return null;
+    if (/\b(ms|milli\w*)\b/.test(header)) return n / 1000;
+    if (/\bmin(uten|utes|s)?\b/.test(header)) return n * 60;
+    if (n > 2 * 86400 || (speed(n) !== null && speed(n) < 1 && speed(n / 1000) < 90)) return n / 1000;
+    return n;
+  }
+  const MONTHS = ['jan', 'feb', 'mär|mar|mrz', 'apr', 'mai|may', 'jun', 'jul', 'aug', 'sep', 'okt|oct', 'nov', 'dez|dec'].map((m) => new RegExp(`^(${m})`));
+  function toDate(value, utc = false) {
+    const text = String(value ?? '').trim();
+    if (/^\d{12,13}$/.test(text)) return Number(text);
+    if (/^\d{9,10}$/.test(text)) return Number(text) * 1000;
+    const clock = text.match(/(\d{1,2}):(\d\d)(?::(\d\d))?(?:\.\d+)?\s*([ap]\.?m)?/i);
+    const zone = /\dT?.*(Z|[+-]\d\d:?\d\d)$/.test(text) && clock ? text.match(/(Z|[+-]\d\d:?\d\d)$/)[1] : null;
+    let y, m, d, part;
+    if ((part = text.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/)) || (part = text.match(/^(\d{4})(\d\d)(\d\d)(?!\d)/))) [, y, m, d] = part;
+    else if ((part = text.match(/^(\d{1,2})\.(\d{1,2})\.(\d{2,4})/))) [, d, m, y] = part;
+    else if ((part = text.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})/))) [, m, d, y] = Number(part[1]) > 12 ? [0, part[2], part[1], part[3]] : part;
+    else {
+      const words = text.toLowerCase().match(/[a-zä]+|\d+/g) ?? [], name = words.find((w) => MONTHS.some((r) => r.test(w)));
+      if (!name) return null;
+      m = MONTHS.findIndex((r) => r.test(name)) + 1; y = words.find((w) => /^\d{4}$/.test(w)); d = words.find((w) => /^\d{1,2}$/.test(w));
+    }
+    y = Number(y); if (y < 100) y += 2000;
+    let hour = Number(clock?.[1] ?? 12);
+    if (clock?.[4]) hour = (hour % 12) + (/p/i.test(clock[4]) ? 12 : 0);
+    const parts = [y, m - 1, Number(d), hour, Number(clock?.[2] ?? 0), Number(clock?.[3] ?? 0)];
+    let at = utc || zone ? Date.UTC(...parts) : new Date(...parts).getTime();
+    if (zone && zone !== 'Z') { const [, sign, zh, zm] = zone.match(/([+-])(\d\d):?(\d\d)/); at -= (sign === '-' ? -1 : 1) * (Number(zh) * HOUR + Number(zm) * MIN); }
+    return Number.isFinite(at) && Number(m) >= 1 && Number(m) <= 12 && d >= 1 && d <= 31 ? at : null;
+  }
+
+  // true: Rad, false: anderer Sport, null: keine Angabe
+  function isRide(type) {
+    const text = String(type ?? '').trim().toLowerCase().replaceAll('_', ' ');
+    if (!text) return null;
+    if (/^\d+$/.test(text)) return ['200', '201', '203', '204', '299'].includes(text);
+    if (/run|lauf|walk|gehen|wander|hik|swim|schwimm|strength|kraft|motor|e[- ]?bik|e[- ]?mtb|e[- ]?mountain|e[- ]?rad|elektro|pedelec|skat|kayak|kanu|ski|row|ruder/.test(text)) return false;
+    return /ride|cycl|bik|rad|velo|vélo|gravel|mountain|mtb|zwift|rennrad/.test(text);
+  }
+
+  // ---- Tabellen: Spalten am Namen erkennen, Einheit an Name und Plausibilität
+  const words = (name) => String(name).replace(/([a-zäöü])([A-ZÄÖÜ])/g, '$1 $2').replace(/[_./]+/g, (m) => (m === '/' ? '/' : ' ')).toLowerCase().replace(/\s+/g, ' ').trim();
+  const AVG = /avg|average|durchschn|schnitt|ø|mittel|mittlere|mean/, MAX = /max|beste|best\b|höchst|peak/;
+  function columnKind(name) {
+    const h = words(name), avg = AVG.test(h), max = MAX.test(h), min = /\bmin\b(?!ut)|minimal/.test(h) && !/\(min\)/.test(h);
+    if (/^(activity |sport )?(type|sport)\b|aktivitätst|aktivitätsa|^typ\b|sportart|^sport|type key/.test(h)) return 'type';
+    if (/normali[sz]ed|normalisiert|norm power|weighted|gewichtet|\bnp\b/.test(h)) return 'np';
+    if (/power|watt|leistung/.test(h)) return avg && max ? null : max ? 'maxWatts' : min || /weight|gewicht|kg|zone|balance|ftp/.test(h) ? null : 'watts';
+    if (/heart ?rate|\bhr\b|herz|puls\b|\bhf\b|\bbpm\b/.test(h)) return max ? 'maxHr' : min || /zone|rest|ruhe/.test(h) ? null : 'hr';
+    if (/cadence|trittfr|kadenz|\bcad\b/.test(h)) return /run|lauf/.test(h) ? null : max ? 'maxCadence' : min ? null : 'cadence';
+    if (/speed|geschwind|tempo\b/.test(h) && !/elevation|höhe|grade|vertical/.test(h)) return max || /beste/.test(h) ? 'maxKmh' : min ? null : 'kmh';
+    if (/calorie|kalorie|kcal|energy|energie/.test(h)) return 'kcal';
+    if (/temp/.test(h)) return max || min ? null : 'temp';
+    if (/elevation gain|ascent|anstieg|aufstieg|höhenmeter|höhenzunahme|höhengewinn|climb|total elevation/.test(h) && !max && !min && !/loss|verlust|abstieg|descent/.test(h)) return 'climb';
+    if (/^(total |gesamt)?(dist|strecke|entfernung)/.test(h) && !/grade|adjusted/.test(h)) return 'km';
+    if (/moving|bewegung|workout time|trainingszeit|timer/.test(h)) return 'moving';
+    if (/elapsed|verstrichen|gesamtzeit|total time/.test(h)) return 'total';
+    if (/^(dauer|duration|zeit|time)\b/.test(h) && !/zone/.test(h)) return 'duration';
+    if (/date|datum|start|beginn|timestamp|zeitpunkt/.test(h) && !/lat|lon|lng|temp|upload|end/.test(h)) return /time|zeit|uhr/.test(h) && !/date|local|stamp|punkt/.test(h) ? 'clock' : 'date';
+    return null;
+  }
+  const RATES = [1, 3.6, 1.609344];
+
+  function fromTable(headers, rows, source, fallback = '.') {
+    const names = headers.map(words), kinds = headers.map(columnKind);
+    if (!kinds.includes('date') && !kinds.includes('clock')) throw new Error('Keine Spalte mit Datum gefunden.');
+    if (!['km', 'moving', 'total', 'duration'].some((k) => kinds.includes(k))) throw new Error('Keine Spalte mit Distanz oder Dauer gefunden.');
+    const strava = names.some((n) => /^(activity id|aktivitäts-id)/.test(n)) && source !== 'JSON';
+    const decimals = headers.map((_, i) => decimalOf(rows.map((r) => r[i]), fallback));
+    const columns = (kind) => kinds.flatMap((k, i) => (k === kind ? [i] : []));
+    const skipped = { type: 0, date: 0 }, tours = [];
+    let assumed = 0;
+    rows.forEach((row, line) => {
+      const read = (kind) => { for (const i of columns(kind)) { const n = toNumber(row[i], decimals[i]); if (n !== null) return n; } return null; };
+      const type = columns('type').map((i) => row[i]).find((v) => String(v ?? '').trim()) ?? '', ride = isRide(type);
+      if (ride === false) { skipped.type++; return; }
+      const [day] = columns('date').map((i) => row[i]).filter(Boolean), [clock] = columns('clock').map((i) => row[i]).filter(Boolean);
+      const at = toDate(day === undefined ? clock : clock && !/\d:\d\d|\d{9}/.test(day) ? `${day} ${clock}` : day, strava);
+      if (at === null) { skipped.date++; return; }
+      const seconds = (kind, km) => { for (const i of columns(kind)) { const s = toSeconds(row[i], km, names[i], decimals[i]); if (s) return s; } return null; };
+      const rough = seconds('moving') ?? seconds('duration') ?? seconds('total');
+      // Kandidaten für die Distanz: Einheit aus dem Namen, sonst die, die zum Tempo passt.
+      const options = columns('km').flatMap((i) => {
+        const n = toNumber(row[i], decimals[i]), h = names[i], own = String(row[i] ?? '').match(/[\d\s](km|mi|m)$/i)?.[1].toLowerCase();
+        if (!n) return [];
+        if (own === 'km' || /\bkm\b|kilomet/.test(h)) return [n];
+        if (own === 'mi' || /\bmi\b|mile|meile/.test(h)) return [n * 1.609344];
+        if (own === 'm' || /\(m\)|\bm\b|meter/.test(h)) return [n / 1000];
+        return n > 1000 ? [n / 1000] : [n, n / 1000];
+      });
+      const fits = (km) => { const v = rough ? km / (rough / 3600) : 20; return v >= 2 && v <= 90; };
+      const km = options.find(fits) ?? options[0] ?? null;
+      const duration = seconds('duration', km), total = seconds('total', km) ?? duration, moving = seconds('moving', km) ?? duration ?? total;
+      const real = km && moving ? km / (moving / 3600) : null;
+      const speed = (kind) => {
+        for (const i of columns(kind)) {
+          const n = toNumber(row[i], decimals[i]), h = names[i];
+          if (n === null) continue;
+          if (/km\/h|kph|kmh/.test(h)) return n;
+          if (/m\/s|mps/.test(h) || (strava && n)) return n * 3.6;
+          if (/mph|mi\/h/.test(h)) return n * 1.609344;
+          if (!real) return n;
+          if (kind === 'kmh') return n * RATES.reduce((a, b) => (Math.abs(n * b - real) < Math.abs(n * a - real) ? b : a));
+          const average = columns('kmh').map((j) => toNumber(row[j], decimals[j])).find(Boolean);
+          const rate = average ? RATES.reduce((a, b) => (Math.abs(average * b - real) < Math.abs(average * a - real) ? b : a)) : n < real ? 3.6 : 1;
+          return n * rate;
+        }
+        return null;
+      };
+      const kmh = real ?? speed('kmh');
+      if (ride === null) { if (!(kmh >= 12)) { skipped.type++; return; } assumed++; }
+      tours.push(clean({ id: `${source}-${at}-${line}`, at, type: String(type) || 'ohne Typ', source, km, moving, total, kmh, maxKmh: speed('maxKmh'), hr: read('hr') || null, maxHr: read('maxHr') || null,
+        watts: read('watts') || null, maxWatts: read('maxWatts') || null, np: read('np') || null, climb: read('climb'), cadence: read('cadence') || null, maxCadence: read('maxCadence') || null, kcal: read('kcal') || null, temp: read('temp') }));
+    });
+    return { tours, skipped, assumed };
+  }
+
+  function parseCsv(text, source = 'CSV') {
+    text = text.replace(/^\ufeff/, '');
+    const first = text.split(/\r?\n/, 1)[0], count = (c) => first.split(c).length;
+    const split = [';', '\t', ','].reduce((a, b) => (count(b) > count(a) ? b : a));
+    const rows = []; let row = [], cell = '', quoted = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (quoted) { if (c !== '"') cell += c; else if (text[i + 1] === '"') { cell += '"'; i++; } else quoted = false; }
+      else if (c === '"') quoted = true;
+      else if (c === split) { row.push(cell); cell = ''; }
+      else if (c === '\n') { row.push(cell.replace(/\r$/, '')); rows.push(row); row = []; cell = ''; }
+      else cell += c;
+    }
+    if (cell || row.length) { row.push(cell); rows.push(row); }
+    // Polar setzt eine Zusammenfassung vor die Messreihe; Kopfzeile ist die erste mit Datum.
+    const head = rows.slice(0, 5).findIndex((r) => r.some((c) => ['date', 'clock'].includes(columnKind(c))));
+    if (head < 0) throw new Error('Keine Spalte mit Datum gefunden.');
+    return fromTable(rows[head], rows.slice(head + 1).filter((r) => r.some((c) => c.trim())), source, split === ';' ? ',' : '.');
+  }
+
+  function parseJson(text, source = 'JSON') {
+    let raw;
+    try { raw = JSON.parse(text); } catch { throw new Error('Die Datei ist kein gültiges JSON.'); }
+    const flat = (o, path = '') => Object.entries(o).flatMap(([k, v]) => (v && typeof v === 'object' ? (Array.isArray(v) ? [] : flat(v, `${path}${k} `)) : [[path + k, v]]));
+    const isTour = (o) => { const kinds = flat(o).map(([k]) => columnKind(k)); return ['date', 'clock'].some((k) => kinds.includes(k)) && ['km', 'moving', 'total', 'duration'].some((k) => kinds.includes(k)); };
+    const found = [];
+    (function visit(node, depth) {
+      if (!node || typeof node !== 'object' || depth > 6) return;
+      if (!Array.isArray(node) && isTour(node)) { found.push(Object.fromEntries(flat(node))); return; }
+      Object.values(node).forEach((v) => visit(v, depth + 1));
+    })(raw, 0);
+    if (!found.length) throw new Error('Keine Aktivitäten im JSON gefunden.');
+    const headers = [...new Set(found.flatMap(Object.keys))];
+    return fromTable(headers, found.map((o) => headers.map((k) => o[k] ?? '')), source);
+  }
+
+  // ---- Messreihen (GPX, FIT): Punkte { t, km, hr, watts, cadence, alt, temp }
+  function fromSeries(points) {
+    const out = {}, watts = {}, second = []; let moving = 0, climb = 0, low = null, maxKmh = 0;
+    const totals = { hr: [0, 0], watts: [0, 0], cadence: [0, 0], temp: [0, 0] };
+    for (let i = 0; i < points.length; i++) {
+      const p = points[i], next = points[i + 1];
+      if (p.alt != null) { if (low === null || p.alt < low) low = p.alt; else if (p.alt > low + 2) { climb += p.alt - low; low = p.alt; } }
+      for (const [key, max] of [['hr', 'maxHr'], ['watts', 'maxWatts'], ['cadence', 'maxCadence']]) if (p[key] != null) out[max] = Math.max(out[max] ?? 0, p[key]);
+      if (!next) break;
+      const dt = (next.t - p.t) / 1000, dk = p.km != null && next.km != null ? next.km - p.km : null;
+      if (!(dt > 0) || dt > 60) continue; // Pause oder Lücke
+      if (dk === null || dk / (dt / 3600) > 1.5) moving += dt;
+      for (const [key, total] of Object.entries(totals)) if (p[key] != null && !(key === 'cadence' && !p[key])) { total[0] += p[key] * dt; total[1] += dt; }
+      if (p.watts != null) { watts[p.watts] = (watts[p.watts] ?? 0) + dt; for (let s = 0; s < Math.round(dt); s++) second.push(p.watts); }
+    }
+    for (let i = 0, j = 0; i < points.length; i++) { // Tempo über mindestens 5 s, sonst zählen GPS-Sprünge
+      while (points[i].t - points[j].t > 5000 && points[i].t - points[j + 1].t >= 5000) j++;
+      const dt = (points[i].t - points[j].t) / 3600000; if (dt >= 5 / 3600 && points[i].km != null && points[j].km != null) maxKmh = Math.max(maxKmh, (points[i].km - points[j].km) / dt);
+    }
+    for (const [key, [total, time]] of Object.entries(totals)) if (time) out[key] = Math.round(total / time);
+    if (second.length >= 60) {
+      let window = 0, power = 0, best = 0, run = 0;
+      second.forEach((w, i) => { window += w - (second[i - 30] ?? 0); power += (window / Math.min(i + 1, 30)) ** 4; run += w - (second[i - 1200] ?? 0); if (i >= 1199) best = Math.max(best, run / 1200); });
+      out.np = Math.round((power / second.length) ** 0.25); out.wattSecs = watts; if (best) out.best20 = Math.round(best);
+    }
+    const withKm = points.filter((p) => p.km != null);
+    return clean({ at: points[0].t, km: withKm.length > 1 ? withKm.at(-1).km - withKm[0].km : null, moving: Math.round(moving), total: Math.round((points.at(-1).t - points[0].t) / 1000), climb: low === null ? null : Math.round(climb), maxKmh: maxKmh || null, ...out });
+  }
+  const finish = (t) => clean({ ...t, kmh: t.km && t.moving ? t.km / (t.moving / 3600) : t.kmh });
+
+  function parseGpx(text, source = 'GPX') {
+    const doc = new DOMParser().parseFromString(text, 'application/xml');
+    if (doc.querySelector('parsererror')) throw new Error('Die GPX-Datei ist beschädigt.');
+    const all = (node, name) => [...node.getElementsByTagNameNS('*', name)], one = (node, name) => { const v = all(node, name)[0]?.textContent.trim(); return v ? Number(v) : null; };
+    const skipped = { type: 0, date: 0 }, tours = []; let assumed = 0;
+    for (const track of all(doc, 'trk')) {
+      let km = 0, last = null;
+      const points = all(track, 'trkpt').flatMap((p) => {
+        const t = Date.parse(all(p, 'time')[0]?.textContent), lat = Number(p.getAttribute('lat')) * Math.PI / 180, lon = Number(p.getAttribute('lon')) * Math.PI / 180;
+        if (!Number.isFinite(t)) return [];
+        if (last) km += 12742 * Math.asin(Math.min(1, Math.sqrt(Math.sin((lat - last[0]) / 2) ** 2 + Math.cos(lat) * Math.cos(last[0]) * Math.sin((lon - last[1]) / 2) ** 2)));
+        last = [lat, lon];
+        return [{ t, km, alt: one(p, 'ele'), hr: one(p, 'hr'), cadence: one(p, 'cad'), watts: one(p, 'power') ?? one(p, 'PowerInWatts'), temp: one(p, 'atemp') }];
+      });
+      if (points.length < 2) { skipped.date++; continue; }
+      const type = [...track.children].find((c) => c.localName === 'type')?.textContent ?? '', ride = isRide(type), t = finish(fromSeries(points));
+      if (ride === false || (ride === null && !(t.kmh >= 12))) { skipped.type++; continue; }
+      if (ride === null) assumed++;
+      tours.push({ id: `${source}-${t.at}`, type: type || 'ohne Typ', source, ...t });
+    }
+    if (!tours.length && !skipped.type) throw new Error('Die GPX-Datei enthält keine Aufzeichnung mit Zeitstempeln.');
+    return { tours, skipped, assumed };
+  }
+
+  const FIT_EPOCH = 631065600000;
+  function parseFit(buffer, source = 'FIT') {
+    const view = new DataView(buffer), broken = () => new Error('Die FIT-Datei ist beschädigt oder unvollständig.');
+    if (buffer.byteLength < 14 || view.getUint32(8) !== 0x2e464954) throw new Error('Das ist keine FIT-Datei.');
+    const end = view.getUint8(0) + view.getUint32(4, true);
+    if (end > buffer.byteLength) throw broken();
+    // Grundtyp: [Bytes, Leser, ungültiger Wert]
+    const TYPES = { 0: [1, 'getUint8', 255], 1: [1, 'getInt8', 127], 2: [1, 'getUint8', 255], 3: [2, 'getInt16', 32767], 4: [2, 'getUint16', 65535], 5: [4, 'getInt32', 2147483647], 6: [4, 'getUint32', 4294967295], 10: [1, 'getUint8', 0], 11: [2, 'getUint16', 0], 12: [4, 'getUint32', 0], 13: [1, 'getUint8', 255] };
+    const definitions = {}, sessions = [], records = []; let at = view.getUint8(0), clock = 0;
+    try {
+      while (at < end) {
+        const head = view.getUint8(at++);
+        if (!(head & 0x80) && head & 0x40) {
+          const little = view.getUint8(at + 1) === 0, global = view.getUint16(at + 2, little), n = view.getUint8(at + 4); at += 5;
+          const fields = (count) => Array.from({ length: count }, () => { const f = [view.getUint8(at), view.getUint8(at + 1), view.getUint8(at + 2)]; at += 3; return f; });
+          const own = fields(n), extra = head & 0x20 ? fields(view.getUint8(at++)) : [];
+          definitions[head & 15] = { little, global, own, skip: sum(extra.map((f) => f[1])) };
+          continue;
+        }
+        const def = definitions[head & 0x80 ? (head >> 5) & 3 : head & 15], message = {};
+        if (!def) throw broken();
+        for (const [id, size, base] of def.own) {
+          const type = TYPES[base & 31];
+          if (type && size === type[0]) { const v = view[type[1]](at, def.little); if (v !== type[2]) message[id] = v; }
+          at += size;
+        }
+        at += def.skip;
+        if (at > end) throw broken();
+        if (head & 0x80) { const offset = head & 31; clock += (offset - (clock & 31) + 32) & 31; message[253] = clock; } else if (message[253]) clock = message[253];
+        if (def.global === 18) sessions.push(message);
+        else if (def.global === 20 && message[253]) records.push(message);
+      }
+    } catch { throw broken(); }
+    const time = (v) => v * 1000 + FIT_EPOCH, scale = (v, by) => (v === undefined ? null : v / by);
+    if (!sessions.length && records.length) sessions.push({ 2: records[0][253], 253: records.at(-1)[253] });
+    if (!sessions.length) throw new Error('Die FIT-Datei enthält keine Aktivität.');
+    const skipped = { type: 0, date: 0 }, tours = []; let assumed = 0;
+    for (const s of sessions) {
+      const from = s[2] ?? 0, to = Math.max(s[253] ?? 0, from + (s[7] ?? 0) / 1000);
+      const points = records.filter((r) => r[253] >= from && r[253] <= to).map((r) => ({ t: time(r[253]), km: scale(r[5], 100000), hr: r[3], watts: r[7], cadence: r[4], temp: r[13], alt: r[78] !== undefined ? r[78] / 5 - 500 : r[2] !== undefined ? r[2] / 5 - 500 : null }));
+      const series = points.length > 1 ? fromSeries(points) : {};
+      const ride = s[5] === undefined || s[5] === 0 ? null : s[5] === 2 && ![28, 47].includes(s[6]);
+      if (ride === false) { skipped.type++; continue; }
+      const t = finish({ ...series, ...clean({ at: s[2] ? time(s[2]) : null, km: scale(s[9], 100000), moving: scale(s[59] ?? s[8], 1000), total: scale(s[7], 1000), kmh: scale(s[124] ?? s[14], 1000 / 3.6), maxKmh: scale(s[125] ?? s[15], 1000 / 3.6),
+        hr: s[16], maxHr: s[17], cadence: s[18], maxCadence: s[19], watts: s[20], maxWatts: s[21], np: s[34], climb: s[22], kcal: s[11], temp: s[57] }) });
+      if (ride === null) { if (!(t.kmh >= 12)) { skipped.type++; continue; } assumed++; }
+      if (!t.at) { skipped.date++; continue; }
+      tours.push({ id: `${source}-${t.at}`, type: { 6: 'Indoor', 8: 'Mountainbike', 46: 'Gravel', 7: 'Rennrad' }[s[6]] ?? (ride ? 'Radfahren' : 'ohne Typ'), source, ...t });
+    }
+    return { tours, skipped, assumed };
+  }
+
+  // ---- Datenqualität
+  const filled = (t) => Object.keys(t).length;
+  function same(a, b) {
+    const close = (x, y, part, least) => x == null || y == null || Math.abs(x - y) <= Math.max(least, part * Math.max(x, y));
+    const gap = Math.abs(a.at - b.at), ta = a.moving ?? a.total, tb = b.moving ?? b.total;
+    if (gap < 5 * MIN) return close(ta, tb, 0.1, 90) && close(a.km, b.km, 0.05, 0.3);
+    // Andere Quelle, andere Zeitzone: nur bei fast identischer Dauer und Distanz.
+    return a.source !== b.source && gap <= 14 * HOUR && Math.abs(gap - Math.round(gap / HOUR) * HOUR) < 2 * MIN && a.km != null && b.km != null && ta && tb && close(ta, tb, 0.01, 5) && close(a.km, b.km, 0.01, 0.05);
+  }
+  function dedupe(list) {
+    const tours = []; let removed = 0;
+    for (const t of [...list].sort((a, b) => a.at - b.at)) {
+      let twin = -1;
+      for (let i = tours.length - 1; i >= 0 && t.at - tours[i].at <= 14 * HOUR; i--) if (same(tours[i], t)) { twin = i; break; }
+      if (twin < 0) { tours.push(t); continue; }
+      const [rich, poor] = filled(t) > filled(tours[twin]) ? [t, tours[twin]] : [tours[twin], t];
+      tours[twin] = { ...poor, ...rich }; removed++;
+    }
+    return { tours, removed };
+  }
+  const LIMITS = { watts: [1, 600], np: [1, 700], maxWatts: [1, 2500], hr: [40, 230], maxHr: [40, 240], cadence: [1, 180], maxCadence: [1, 250], climb: [0, 10000], maxKmh: [1, 130], kcal: [1, 20000], temp: [-40, 60] };
+  const LABELS = { watts: 'Leistung', np: 'Normalized Power', maxWatts: 'Maximalleistung', hr: 'Durchschnittspuls', maxHr: 'Maximalpuls', cadence: 'Trittfrequenz', maxCadence: 'Maximale Trittfrequenz', climb: 'Höhenmeter', maxKmh: 'Höchstgeschwindigkeit', kcal: 'Kalorien', temp: 'Temperatur' };
+  function check(list, now) {
+    const issues = {}, note = (label) => { issues[label] = (issues[label] ?? 0) + 1; };
+    const tours = list.flatMap((raw) => {
+      const t = { ...raw }, time = t.moving ?? t.total;
+      if (!(t.at > Date.UTC(2000, 0) && t.at <= now + HOUR)) { note('Datum unmöglich, Tour ausgelassen'); return []; }
+      if (!(time >= 60 && time <= 2 * 86400)) { note('Dauer fehlt oder unmöglich, Tour ausgelassen'); return []; }
+      if (t.kmh != null && !(t.kmh >= 2 && t.kmh <= 80)) { note('Tempo unmöglich, Tour ausgelassen'); return []; }
+      for (const [key, [min, max]] of Object.entries(LIMITS)) if (t[key] != null && !(t[key] >= min && t[key] <= max)) { delete t[key]; note(`${LABELS[key]} unplausibel, Wert ausgelassen`); }
+      for (const [avg, max] of [['hr', 'maxHr'], ['watts', 'maxWatts'], ['cadence', 'maxCadence'], ['kmh', 'maxKmh']]) if (t[avg] > t[max] * 1.02) { delete t[max]; note(`${LABELS[max]} unter dem Schnitt, Wert ausgelassen`); }
+      if (t.np < t.watts * 0.9) { delete t.np; note('Normalized Power unter dem Schnitt, Wert ausgelassen'); }
+      return [t];
+    });
+    return { tours, issues };
+  }
+
+  // ---- Auswertungen
+  const seconds = (t) => t.moving ?? t.total;
+  function load(t, { ftp }) {
+    const hours = seconds(t) / 3600;
+    if (t.np) return { value: hours * (t.np / ftp) ** 2 * 100, kind: 'np' };
+    if (t.watts) return { value: hours * (t.watts / ftp) ** 2 * 100, kind: 'watts' };
+    if (t.hr) return { value: hours * 60 * t.hr / 150, kind: 'hr' };
+    return { value: hours * 60, kind: 'time' };
+  }
+  // Locker und intensiv nur nach Leistung (Anteil der FTP) oder Puls (Anteil des Maximalpulses).
+  function effort(t, { ftp, maxHr }) {
+    const watts = t.np ?? t.watts;
+    if (watts) return watts <= ftp * 0.75 ? 'easy' : watts > ftp * 0.9 ? 'hard' : 'normal';
+    if (t.hr) return t.hr <= maxHr * 0.75 ? 'easy' : t.hr > maxHr * 0.85 ? 'hard' : 'normal';
+    return null;
+  }
+  const KEEP = { fitness: 1 - Math.exp(-1 / 42), fatigue: 1 - Math.exp(-1 / 7) };
+  function course(tours, profile, now) {
+    if (!tours.length) return [];
+    const loads = {}; for (const t of tours) { const day = midnight(t.at); loads[day] = (loads[day] ?? 0) + load(t, profile).value; }
+    const list = []; let fitness = 0, fatigue = 0;
+    for (let day = midnight(Math.min(...tours.map((t) => t.at))); day <= now; day = midnight(shift(day, 1))) {
+      const value = loads[day] ?? 0;
+      fitness += (value - fitness) * KEEP.fitness; fatigue += (value - fatigue) * KEEP.fatigue;
+      list.push({ day, load: value, fitness, fatigue, form: fitness - fatigue });
+    }
+    return list;
+  }
+  const formScore = (form) => Math.max(0, Math.min(100, (form + 30) / 40 * 100));
+
+  // Puls in Abhängigkeit von der Leistung; auffällig ist mehr als eine Standardabweichung über der Linie.
+  function pulse(tours, now) {
+    const pairs = tours.filter((t) => t.hr && t.watts);
+    if (pairs.length < 10) return null;
+    const mx = mean(pairs.map((t) => t.watts)), my = mean(pairs.map((t) => t.hr)), sxx = sum(pairs.map((t) => (t.watts - mx) ** 2));
+    if (!sxx) return null;
+    const slope = sum(pairs.map((t) => (t.watts - mx) * (t.hr - my))) / sxx, base = my - slope * mx;
+    const rest = new Map(pairs.map((t) => [t.id, t.hr - (base + slope * t.watts)])), sd = Math.sqrt(mean([...rest.values()].map((r) => r * r)));
+    const high = new Set(pairs.filter((t) => rest.get(t.id) > sd && sd > 0.01).map((t) => t.id));
+    const top = pairs.filter((t) => high.has(t.id) && t.at > now - 30 * DAY).sort((a, b) => rest.get(b.id) - rest.get(a.id))[0] ?? null;
+    return { slope, base, sd, high, top, rest, count: pairs.length };
+  }
+  const riegel = (time, km, target = 20) => time * (target / km) ** 1.06;
+  function ghost(tours, now) {
+    const year = (t) => { const d = new Date(t); d.setFullYear(d.getFullYear() - 1); return d.getTime(); };
+    const back = new Date(now); back.setMonth(back.getMonth() - 13);
+    if (!tours.length || Math.min(...tours.map((t) => t.at)) > back) return { reason: 'Dafür müssen deine Daten mindestens 13 Monate zurückreichen.' };
+    const best = (to) => tours.filter((t) => t.at > shift(to, -56) && t.at <= to && t.km >= 15 && t.kmh && t.moving).sort((a, b) => b.kmh - a.kmh).slice(0, 3);
+    const current = best(now), former = best(year(now));
+    if (current.length < 3 || former.length < 3) return { reason: `Dafür braucht es je Zeitraum drei Touren ab 15 km. Letzte 8 Wochen: ${current.length}, vor einem Jahr: ${former.length}.` };
+    const estimate = (list) => mean(list.map((t) => riegel(t.moving, t.km)));
+    const a = estimate(current), b = estimate(former);
+    return { now: a, before: b, diff: a - b, percent: (b - a) / b * 100 };
+  }
+  const ZONES = [['Regeneration', 55], ['Grundlagenausdauer', 75], ['Tempo', 90], ['Schwelle', 105], ['VO2max', 120], ['Anaerob', 150], ['Neuromuskulär', Infinity]];
+  function zones(tours, { ftp }) {
+    const usable = tours.filter((t) => t.wattSecs), list = ZONES.map(() => 0);
+    for (const t of usable) for (const [watts, time] of Object.entries(t.wattSecs)) list[ZONES.findIndex(([, limit]) => watts / ftp * 100 <= limit)] += time;
+    const total = sum(list);
+    if (total < 3600) return { reason: tours.some((t) => t.watts) ? 'Für Zeit in Zonen braucht es Watt im Sekundentakt. Deine Daten enthalten nur Durchschnittswerte.' : 'Deine Touren enthalten keine Leistungswerte. Dafür brauchst du einen Leistungsmesser.' };
+    return { seconds: list, total, count: usable.length };
+  }
+  // Höhere Werte aus Touren werden nur vorgeschlagen, nie übernommen.
+  function suggest(tours, profile, now) {
+    const recent = tours.filter((t) => t.at > now - 90 * DAY), best = Math.max(0, ...recent.map((t) => t.best20 ?? 0)), ftp = Math.round(best * 0.95);
+    const beat = Math.max(0, ...tours.filter((t) => t.at > now - 365 * DAY).map((t) => t.maxHr ?? 0));
+    return { ftp: ftp > profile.ftp ? ftp : null, maxHr: beat > profile.maxHr ? beat : null };
+  }
+
+  // ---- Beispieldaten mit festem Startwert
+  function demoTours(now) {
+    let seed = 20260117;
+    const random = () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    const wide = () => (random() + random() + random() - 1.5) / 1.5, tours = [];
+    let fresh = false; // eine auffällige Tour in den letzten Wochen, damit der Hinweis sichtbar ist
+    for (let day = 425; day >= 0; day--) {
+      const date = new Date(shift(midnight(now), -day)), week = date.getDay(), season = 0.88 + 0.12 * Math.sin((date.getMonth() - 2) / 12 * 2 * Math.PI);
+      const chance = { 0: 0.92, 2: 0.85, 4: 0.8, 5: 0.2, 6: 0.7 }[week] ?? 0.15;
+      const rest = Math.floor(day / 7) % 4 === 3, draw = random(), pick = random(), a = wide(), b = wide(), c = wide(), d = wide(), odd = random();
+      if (draw > chance * season * (rest ? 0.6 : 1)) continue;
+      const kind = week === 0 ? 'long' : pick < 0.3 ? 'hard' : pick < 0.65 ? 'easy' : 'tempo', progress = 1 - day / 425;
+      const hot = odd < 0.11 || (!fresh && day <= 16); if (day <= 16) fresh = true;
+      const km = Math.round(({ long: 68, hard: 32, easy: 26, tempo: 38 }[kind] + a * 14) * 10) / 10;
+      const watts = Math.round({ long: 168, hard: 212, easy: 138, tempo: 188 }[kind] + b * 16 + progress * 16), np = Math.round(watts * (1.06 + 0.05 * Math.abs(c)));
+      const kmh = 27.5 + (watts - 170) * 0.055 + c * 2.2 + progress * 1.4, moving = Math.round(km / kmh * 3600);
+      const hr = Math.round(74 + watts * 0.4 + d * 5 - progress * 5 + (hot ? 14 : 0)), wattSecs = {};
+      for (let i = 0; i < 24; i++) { const w = Math.max(0, Math.round(watts + (i - 11.5) * (kind === 'hard' ? 17 : 10))), share = Math.exp(-(((i - 11.5) / 5.5) ** 2)); wattSecs[w] = Math.round((wattSecs[w] ?? 0) + share * moving / 9.72); }
+      date.setHours(week === 0 || week === 6 ? 9 + Math.floor(random() * 5) : [7, 12, 18, 18][Math.floor(random() * 4)], Math.floor(random() * 60));
+      if (date.getTime() > now) continue;
+      tours.push({ id: `demo-${day}`, at: date.getTime(), type: 'Rennrad', source: 'Beispiel', km, moving, total: Math.round(moving * 1.08), kmh, maxKmh: kmh * 1.75, hr, maxHr: Math.min(183, hr + 24), watts, maxWatts: Math.round(watts * 3.1), np, climb: Math.round(km * (7 + a * 4)), cadence: Math.round(85 + b * 5), maxCadence: 112, kcal: Math.round(watts * moving / 1000), wattSecs });
+    }
+    return tours;
+  }
+
+  return { DAY, HOUR, sum, mean, midnight, shift, toNumber, toSeconds, toDate, isRide, parseCsv, parseJson, parseGpx, parseFit, dedupe, check, seconds, load, effort, course, formScore, pulse, riegel, ghost, ZONES, zones, suggest, demoTours };
+})();
+</script>
+<script>
+// Darstellung der Radtouren. Eigenständig (cycling.html) zeichnet sie die ganze Seite.
+// In der App (embedded) füllt sie nur Platzhalter: <div data-rad="Karte" data-at="x,y,b,h">, dazu "hero" und "pills".
+window.CyclingOS.mount = async ({ embedded = false } = {}) => {
+  const os = window.CyclingOS, { DAY, sum, mean } = os, $ = (s, root = document) => root.querySelector(s);
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  const C = { easy: '#9fb3c8', normal: '#fff1dc', hard: '#f5b93a', high: '#ff7a36' }, AMBER = '#f5b93a', ORANGE = '#f26a2e';
+  const KIND = { easy: 'locker', normal: 'mittel', hard: 'intensiv' };
+  const ZONE_COLORS = ['#8fa3b8', '#c9d3d6', '#ffe3a8', '#f5b93a', '#f58f34', '#f26a2e', '#d63c1c'];
+  const esc = (v) => String(v).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  const f = (v, d = 0) => v.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const signed = (v, d = 0) => { const r = Number(v.toFixed(d)); return (r > 0 ? '+' : r < 0 ? '−' : '') + f(Math.abs(r), d); };
+  const hm = (s) => `${Math.floor(Math.round(s / 60) / 60)}:${String(Math.round(s / 60) % 60).padStart(2, '0')}`;
+  const ms = (s) => `${Math.floor(Math.round(Math.abs(s)) / 60)}:${String(Math.round(Math.abs(s)) % 60).padStart(2, '0')}`;
+  const date = (options) => { const d = new Intl.DateTimeFormat('de-DE', options); return (t) => d.format(t); };
+  const day = date({ day: 'numeric', month: 'short' }), full = date({ day: 'numeric', month: 'short', year: 'numeric' }), weekday = date({ weekday: 'long' }), month = date({ month: 'short' }), clock = date({ hour: '2-digit', minute: '2-digit' });
+  // Zahl, die beim Öffnen hochzählt. Der Endwert steht immer schon im Text.
+  const n = (v, d = 0, cls = '') => `<b class="n ${cls}" data-n="${v}" data-d="${d}">${f(v, d)}</b>`;
+  const plural = (v, one, many) => `${f(v)} ${v === 1 ? one : many}`;
+
+  // ---- Lokaler Speicher: dieselbe Datenbank wie die Kraft-App
+  const idb = (mode, run) => new Promise((resolve, reject) => {
+    const open = indexedDB.open('kraft-app', 1);
+    open.onupgradeneeded = () => open.result.createObjectStore('app');
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result, tx = db.transaction('app', mode), request = run(tx.objectStore('app'));
+      tx.oncomplete = () => { db.close(); resolve(request.result); };
+      tx.onerror = tx.onabort = () => { db.close(); reject(tx.error); };
+    };
+  });
+  const read = (key) => idb('readonly', (s) => s.get(key)).catch(() => undefined);
+  const write = (key, value) => idb('readwrite', (s) => (value === undefined ? s.delete(key) : s.put(value, key))).catch(() => say('Speichern hat nicht geklappt. Bis zum Schließen bleibt alles sichtbar.', true));
+
+  const state = { view: 'overview', now: Date.now(), profile: { name: '', ftp: 250, maxHr: 183 }, files: [], archive: null, photo: null, week: null, picked: null, last: null };
+  const forceDemo = new URLSearchParams(location.search).has('demo');
+  let D = null; // alles Berechnete
+
+  function compute() {
+    const now = state.now = Date.now(), profile = state.profile;
+    let raw = [...(state.archive?.tours ?? []), ...state.files.flatMap((x) => x.tours)].filter((t) => os.isRide(t.type) !== false);
+    const demo = forceDemo || (!raw.length && !embedded);
+    if (demo) raw = os.demoTours(now);
+    const checked = os.check(raw, now), { tours, removed } = os.dedupe(checked.tours);
+    const year = tours.filter((t) => t.at > os.shift(now, -365)), course = os.course(tours, profile, now), loads = new Map(tours.map((t) => [t.id, os.load(t, profile)]));
+    const pulse = os.pulse(year, now), mix = os.sum(year.map((t) => (['np', 'watts'].includes(loads.get(t.id).kind) ? 1 : 0)));
+    const basis = !year.length ? '' : mix === year.length ? 'TSS aus Leistung' : mix ? 'Gemischt aus Watt und Puls, nur grob vergleichbar' : year.some((t) => t.hr) ? 'Vereinfachte Belastung aus Puls' : 'Vereinfachte Belastung aus Fahrzeit';
+    const guessed = year.some((t) => loads.get(t.id).kind === 'watts');
+    D = { demo, tours, year, removed, issues: checked.issues, course, loads, pulse, mixed: mix > 0 && mix < year.length, basis: basis + (guessed && mix ? ', teils aus Durchschnittsleistung geschätzt' : ''), ghost: os.ghost(tours, now), zones: os.zones(year, profile), byPower: year.filter((t) => t.watts).length >= Math.max(3, year.length * 0.3), tip: os.suggest(tours, profile, now) };
+    if (!tours.some((t) => t.id === state.picked)) state.picked = mobile() ? null : pulse?.top?.id ?? null; // am Handy würde der Hinweis die Sterne verdecken
+    if (state.week === null) state.week = 0;
+    const start = weekStart(0), latest = tours.at(-1);
+    // Noch keine Tour in dieser Woche: die letzte Woche mit Touren zeigen.
+    if (state.week === 0 && latest && latest.at < start) state.week = -Math.round((start - weekStart(0, latest.at)) / (7 * DAY));
+  }
+  function weekStart(offset, from = state.now) { const d = new Date(os.midnight(from)); d.setDate(d.getDate() - (d.getDay() + 6) % 7 + offset * 7); return d.getTime(); }
+  const inWeek = (offset) => D.tours.filter((t) => t.at >= weekStart(offset) && t.at < weekStart(offset + 1));
+  const color = (t) => (D.pulse?.high.has(t.id) ? C.high : C[os.effort(t, state.profile) ?? 'normal']);
+  const facts = (t, extra = []) => [['Distanz', t.km && `${f(t.km, 1)} km`], ['Dauer', `${hm(os.seconds(t))} h`], ['Ø Tempo', t.kmh && `${f(t.kmh, 1)} km/h`], ['Ø Leistung', t.watts && `${f(t.watts)} W`], ['Ø Puls', t.hr && `${f(t.hr)} bpm`], ['Höhenmeter', t.climb != null && `${f(t.climb)} m`], ...extra].filter(([, v]) => v);
+  const factList = (list) => `<dl>${list.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
+  const empty = (text) => `<p class="why">${text}</p>`;
+
+  // ---- Karten. Jede bekommt ihre Innenmaße und liefert HTML.
+  const ICON = {
+    bike: '<circle cx="5.5" cy="16" r="3.5"/><circle cx="18.5" cy="16" r="3.5"/><path d="M5.5 16l4-8h6l3 8M9.5 8l4 8H5.5M13.5 16l2-8M8 8h3M15.500 8l-.7-2.500H17"/>', helix: '<path d="M4 6c5 0 11 12 16 12M4 18C9 18 15 6 20 6M7 8v8M17 8v8M12 11v2"/>', heart: '<path d="M12 20C5 15 3 12 3 8.500A4.500 4.500 0 0112 6a4.500 4.500 0 019 2.500c0 3.500-2 6.500-9 11.500zM6 11h3l1.500-3 2.500 6 1.500-3H18"/>',
+    ghost: '<circle cx="12" cy="12" r="8.500"/><path d="M12 7v5l3.500 2"/>', wave: '<path d="M3 12v0M6 9v6M9 5v14M12 8v8M15 3v18M18 8v8M21 11v2"/>', form: '<path d="M3 9c3-5 6-5 9 0s6 5 9 0M3 16c3-4 6-4 9 0s6 4 9 0"/>', zone: '<path d="M13 3L5 13h6l-1 8 8-10h-6z"/>', list: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>', dots: '<path d="M4 4v16h16M8 15h.01M11 12h.01M14 13h.01M16 8h.01M19 6h.01"/>', shield: '<path d="M12 3l8 3v6c0 5-3.500 7.500-8 9-4.500-1.500-8-4-8-9V6zM8.500 12l2.500 2.500 4.500-5"/>', user: '<circle cx="12" cy="8" r="4"/><path d="M4 20c1-4 4-6 8-6s7 2 8 6"/>', sum: '<path d="M18 5H6l6 7-6 7h12"/>', home: '<path d="M4 11l8-7 8 7v9H4zM10 20v-6h4v6"/>',
+  };
+  const weekLabel = () => (state.week === 0 ? 'Diese Woche' : state.week === -1 ? 'Letzte Woche' : `${day(weekStart(state.week))} bis ${day(weekStart(state.week + 1) - DAY)}`);
+  const weekNav = () => `<div class="week-nav"><button data-week="-1" aria-label="Vorherige Woche">‹</button><span>${weekLabel()}</span><button data-week="1" aria-label="Nächste Woche" ${state.week >= 0 ? 'disabled' : ''}>›</button></div>`;
+  const smooth = (points) => points.map(([x, y], i) => { if (!i) return `M${x.toFixed(1)} ${y.toFixed(1)}`; const [px, py] = points[i - 1], mid = (px + x) / 2; return `C${mid.toFixed(1)} ${py.toFixed(1)} ${mid.toFixed(1)} ${y.toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)}`; }).join('');
+  const months12 = () => `${full(os.shift(state.now, -365))} bis heute`;
+
+  const CARDS = {
+    activity: { title: 'Aktivität', icon: 'bike', head: weekNav, body() {
+      const list = inWeek(state.week), top = Math.max(20, ...list.map((t) => t.km ?? 0)), today = (new Date(state.now).getDay() + 6) % 7;
+      const slot = (t) => { const h = new Date(t.at).getHours(); return h < 11 ? 0 : h < 16 ? 1 : 2; };
+      const cell = (d, s) => { const own = list.filter((t) => (new Date(t.at).getDay() + 6) % 7 === d && slot(t) === s); return `<div class="cell">${own.slice(0, 3).map((t) => `<button class="bead" data-tour="${esc(t.id)}" aria-label="${esc(`${weekday(t.at)}: ${facts(t).map((x) => x.join(' ')).join(', ')}`)}" style="--c:${color(t)};width:${Math.round(9 + (t.km ?? 0) / top * 26)}px"></button>`).join('')}${own.length > 3 ? `<span>+${own.length - 3}</span>` : ''}</div>`; };
+      return `<div class="slots"><span></span>${['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map((x, i) => `<span class="day ${state.week === 0 && i === today ? 'now' : ''}">${x}</span>`).join('')}${['Morgens', 'Mittags', 'Abends'].map((x, s) => `<span style="align-self:stretch;display:flex;align-items:center">${x}</span>${[0, 1, 2, 3, 4, 5, 6].map((d) => cell(d, s)).join('')}`).join('')}</div>
+        <div class="row foot"><span>${n(sum(list.map((t) => t.km ?? 0)), 0, 'm')} <span class="u">km</span></span><span>${`<b class="n m">${hm(sum(list.map(os.seconds)))}</b>`} <span class="u">h</span></span><span>${n(list.length, 0, 'm')} <span class="u">${list.length === 1 ? 'Tour' : 'Touren'}</span></span></div>`;
+    } },
+    helix: { title: 'Performance DNA', icon: 'helix', head: () => 'Letzte 12 Wochen', body(w, h) {
+      const s = D.course.at(-1), before = D.course.at(-29), wide = w > 700, box = h - (wide ? 122 : 62);
+      return `${wide ? `<p class="why" style="max-width:none;margin-bottom:6px">${D.basis}. Abstand der Stränge: Unterschied zwischen Fitness und Ermüdung, über 7 Tage geglättet.</p>` : ''}<canvas id="helix" data-w="${w}" data-h="${box}" style="width:100%;height:${box}px" role="img" aria-label="Fitness ${f(s.fitness)}, Ermüdung ${f(s.fatigue)}, Form ${signed(s.form)}"></canvas>
+        <div class="row foot"><span class="stat"><b class="n ${wide ? 'xl' : 'm'}">${signed(s.form)}</b><span class="u">Form</span></span>
+        <span class="stat">${n(s.fitness, 0, wide ? '' : 'm')} <span class="u" style="color:${AMBER}">Fitness</span></span><span class="stat">${n(s.fatigue, 0, wide ? '' : 'm')} <span class="u" style="color:#ff8d57">Ermüdung</span></span>
+        <span class="stat"><b class="n ${wide ? '' : 'm'}">${before ? signed(s.fitness - before.fitness, 1) : '–'}</b><span class="u">Fitness, 4 Wochen</span></span></div>`;
+    } },
+    heart: { title: 'Herzfrequenz', icon: 'heart', head: weekNav, body(w, h) {
+      if (!D.year.some((t) => t.hr)) return empty('Deine Touren enthalten keine Pulswerte. Dafür brauchst du einen Pulssensor oder die Messung am Handgelenk.');
+      const list = inWeek(state.week).filter((t) => t.hr), easy = (o) => inWeek(o).filter((t) => t.hr && os.effort(t, state.profile) === 'easy'), avg = (l) => sum(l.map((t) => t.hr * os.seconds(t))) / sum(l.map(os.seconds));
+      const now = easy(state.week), prev = easy(state.week - 1), low = 80, x = (v) => 24 + Math.max(0, Math.min(1, (v - low) / (state.profile.maxHr - low))) * (w - 58), step = (h - 76) / 7;
+      const rows = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map((name, d) => {
+        const own = list.filter((t) => (new Date(t.at).getDay() + 6) % 7 === d), y = d * step + step / 2;
+        let bar = '';
+        if (own.length) { const a = Math.min(...own.map((t) => t.hr)), b = Math.max(...own.map((t) => t.maxHr ?? t.hr)); bar = `<rect x="${x(a)}" y="${y - 4}" width="${Math.max(8, x(b) - x(a))}" height="8" rx="4" fill="url(#hr)"/><text class="tick" x="${w}" y="${y + 4}" text-anchor="end">${b > a ? `${a}–${b}` : a}</text>`; }
+        return `<text class="tick" y="${y + 4}">${name}</text><path d="M24 ${y}H${w - 34}" stroke="rgba(255,240,215,.09)"/>${bar}`;
+      }).join('');
+      return `<svg width="${w}" height="${h - 74}" role="img" aria-label="Pulsbereich je Tag"><defs><linearGradient id="hr"><stop stop-color="${AMBER}"/><stop offset="1" stop-color="${ORANGE}"/></linearGradient></defs>${rows}</svg>
+        <div class="row foot"><span class="stat">${now.length ? n(avg(now), 0) : '<b class="n">–</b>'} <span class="u">bpm locker</span></span><span class="u" style="text-align:right">${now.length ? prev.length ? `${signed(avg(now) - avg(prev))} bpm zur Vorwoche` : 'Vorwoche ohne lockere Tour' : 'Keine lockere Tour in dieser Woche'}<br>${list.some((t) => t.maxHr) ? 'Balken: Ø bis Höchstpuls' : 'Balken: Ø-Puls der Touren'}</span></div>`;
+    } },
+    ghost: { title: 'Ghost Mode', icon: 'ghost', head: () => '20 km, heute und vor 1 Jahr', body(w, h) {
+      const g = D.ghost; if (g.reason) return empty(g.reason);
+      const ahead = g.diff <= 0, slow = Math.max(g.now, g.before), wide = w > 420, size = Math.min(wide ? h : w, h - (wide ? 0 : 190)), c = size / 2;
+      const ring = (r, share, stroke, more = '') => { const a = share * 2 * Math.PI * 0.999, ex = c + r * Math.sin(a), ey = c - r * Math.cos(a); return `<circle cx="${c}" cy="${c}" r="${r}" fill="none" stroke="rgba(255,240,215,.1)" stroke-width="2"/><path d="M${c} ${c - r}A${r} ${r} 0 ${share > 0.5 ? 1 : 0} 1 ${ex} ${ey}" fill="none" stroke="${stroke}" stroke-width="7" stroke-linecap="round" ${more}/><circle cx="${ex}" cy="${ey}" r="6" fill="#fff" ${more}/>`; };
+      // Beide starten gleichzeitig: gezeigt ist, wie weit jeder ist, wenn der Schnellere im Ziel ankommt.
+      const fast = Math.min(g.now, g.before);
+      return `<div class="split ${wide ? '' : 'tall'}"><svg width="${size}" height="${size}" style="flex:none" role="img" aria-label="Du ${ahead ? 'liegst vor' : 'liegst hinter'} deinem Ich von vor zwölf Monaten"><defs><filter id="glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
+        ${ring(c - 14, fast / g.now, ORANGE, 'filter="url(#glow)"')}${ring(c - 34, fast / g.before, C.easy, 'opacity=".75"')}
+        <text x="${c}" y="${c - 6}" text-anchor="middle" fill="#fff1dc" font-size="${wide ? 46 : 42}" font-weight="300" letter-spacing="-1.500">${ahead ? '−' : '+'}${ms(g.diff)}</text><text x="${c}" y="${c + 18}" text-anchor="middle" class="tick" font-size="13">min auf 20 km</text><text x="${c}" y="${c + 38}" text-anchor="middle" fill="${ahead ? AMBER : C.easy}" font-size="14" font-weight="600">${f(Math.abs(g.percent), 1)} % ${ahead ? 'schneller' : 'langsamer'}</text></svg>
+        <div class="stack" style="width:100%"><div class="row"><span class="stat"><b class="n">${ms(g.now)}</b><span class="u" style="color:#ff9b68">Heute</span></span><span class="stat" style="text-align:right"><b class="n">${ms(g.before)}</b><span class="u" style="color:${C.easy}">Vor 12 Monaten</span></span></div>
+        <p style="font-weight:600">${ahead ? 'Fortschritt' : 'Rückgang'} gegenüber dem Vorjahr</p><p class="why">Grobe Schätzung aus je drei schnellen Touren in 8 Wochen, umgerechnet nach Riegel. Strecke, Wind und Höhenprofil verändern das Ergebnis.</p></div></div>`;
+    } },
+    zones: { title: 'Power Zone', icon: 'zone', head: () => `FTP ${f(state.profile.ftp)} W, 12 Monate`, body(w, h) {
+      const z = D.zones; if (z.reason) return empty(z.reason);
+      const wide = w > 420, size = wide ? Math.min(h, 270) : Math.min(w, h - 236), c = size / 2, r = c - 16; let from = 0;
+      const arcs = z.seconds.map((s, i) => { const share = s / z.total, a = from * 2 * Math.PI, b = (from + share) * 2 * Math.PI - 0.035; from += share; if (b <= a) return ''; const p = (q) => `${(c + r * Math.sin(q)).toFixed(1)} ${(c - r * Math.cos(q)).toFixed(1)}`; return `<path d="M${p(a)}A${r} ${r} 0 ${b - a > Math.PI ? 1 : 0} 1 ${p(b)}" fill="none" stroke="${ZONE_COLORS[i]}" stroke-width="18"/>`; }).join('');
+      const best = z.seconds.indexOf(Math.max(...z.seconds));
+      return `<div class="split ${wide ? '' : 'tall'}"><svg width="${size}" height="${size}" style="flex:none;filter:drop-shadow(0 0 9px rgba(245,185,58,.35))" role="img" aria-label="Zeit in Leistungszonen"><circle cx="${c}" cy="${c}" r="${r - 17}" fill="none" stroke="rgba(255,240,215,.16)" stroke-dasharray="1 7"/>${arcs}<text x="${c}" y="${c + 6}" text-anchor="middle" fill="#fff1dc" font-size="40" font-weight="300">Z${best + 1}</text><text x="${c}" y="${c + 26}" text-anchor="middle" class="tick">${hm(z.total)} h gesamt</text></svg>
+        <div class="zone-list">${z.seconds.map((s, i) => `<div><s style="--c:${ZONE_COLORS[i]}"></s><span>Z${i + 1}</span><span class="u">${os.ZONES[i][0]}</span><span class="u">${hm(s)} h</span><b>${f(s / z.total * 100)} %</b></div>`).join('')}</div></div>`;
+    } },
+    top: { title: 'Stärkste Touren', icon: 'zone', head: () => 'nach Belastung', body(w, h) {
+      const list = [...D.year].sort((a, b) => D.loads.get(b.id).value - D.loads.get(a.id).value).slice(0, Math.max(3, Math.floor((h - (state.view === 'overview' ? 120 : 0)) / 52))), max = D.loads.get(list[0]?.id)?.value ?? 1;
+      const why = state.view === 'overview' ? `<p class="why foot">${[D.ghost.reason && `Ghost Mode: ${D.ghost.reason}`, D.zones.reason && `Power Zone: ${D.zones.reason}`].filter(Boolean).join('<br>')}</p>` : '';
+      return `<ul class="bars" style="margin:4px 0 0">${list.map((t) => { const v = D.loads.get(t.id).value; return `<li><b>${full(t.at)}</b><b>${f(v)}</b><span>${[t.km && `${f(t.km, 1)} km`, `${hm(os.seconds(t))} h`].filter(Boolean).join(', ')}</span><span>Belastung</span><u style="--w:${(v / max * 100).toFixed(1)}%"></u></li>`; }).join('')}</ul>${why}`;
+    } },
+    pulse: { title: 'Puls zu Leistung', icon: 'dots', head: () => '12 Monate', body(w, h) {
+      const p = D.pulse; if (!p) return empty(`Dafür braucht es mindestens 10 Touren mit Leistung und Puls. Bisher sind es ${D.year.filter((t) => t.watts && t.hr).length}.`);
+      const list = D.year.filter((t) => t.watts && t.hr), H = h - 58, xs = list.map((t) => t.watts), ys = list.map((t) => t.hr), x0 = Math.min(...xs) - 8, x1 = Math.max(...xs) + 8, y0 = Math.min(...ys) - 6, y1 = Math.max(...ys) + 6;
+      const x = (v) => 34 + (v - x0) / (x1 - x0) * (w - 40), y = (v) => H - 20 - (v - y0) / (y1 - y0) * (H - 26), line = (o) => [x0, x1].map((v) => `${x(v)} ${y(p.base + p.slope * v + o)}`).join('L');
+      return `<svg width="${w}" height="${H}" role="img" aria-label="Durchschnittspuls gegen Durchschnittsleistung mit Ausgleichsgerade"><clipPath id="area"><rect x="34" width="${w - 34}" height="${H - 18}"/></clipPath><g clip-path="url(#area)"><path d="M${line(p.sd)}" stroke="${C.high}" stroke-dasharray="3 5" opacity=".7"/><path d="M${line(0)}" stroke="#fff1dc" stroke-width="1.500"/></g>
+        ${list.map((t) => `<circle cx="${x(t.watts).toFixed(1)}" cy="${y(t.hr).toFixed(1)}" r="${p.high.has(t.id) ? 4.5 : 3}" fill="${p.high.has(t.id) ? C.high : '#fff1dc'}" opacity="${p.high.has(t.id) ? 1 : 0.5}"/>`).join('')}
+        <text class="tick" y="12">bpm</text><text class="tick" y="${y(Math.ceil(y0 / 10) * 10) + 4}">${Math.ceil(y0 / 10) * 10}</text><text class="tick" y="${y(Math.floor(y1 / 10) * 10) + 4}">${y(Math.floor(y1 / 10) * 10) > 24 ? Math.floor(y1 / 10) * 10 : ''}</text><text class="tick" x="34" y="${H - 3}">${f(x0)} W</text><text class="tick" x="${w}" y="${H - 3}" text-anchor="end">${f(x1)} W</text></svg>
+        <div class="row foot"><span>${n(p.high.size, 0, 'm')} <span class="u">von ${f(p.count)} Touren mit hohem Puls für die Leistung</span></span><span class="u" style="text-align:right">Auffälligkeit, keine Diagnose</span></div>`;
+    } },
+    wave: { title: 'Cycling Soundwave', icon: 'wave', head: months12, body(w, h) {
+      const list = D.year, loads = list.map((t) => D.loads.get(t.id).value), top = Math.max(1, ...loads), limit = [...loads].sort((a, b) => b - a)[Math.max(0, Math.ceil(loads.length * 0.07) - 1)] ?? Infinity;
+      const H = h - 104, from = os.shift(state.now, -365), x = (t) => 2 + (t - from) / (state.now - from) * (w - 4), km = sum(list.map((t) => t.km ?? 0)), withKm = list.filter((t) => t.km && t.moving), climbs = list.filter((t) => t.climb != null);
+      const bar = (strong) => list.map((t, i) => { if ((loads[i] >= limit) !== strong) return ''; const half = Math.max(1.5, loads[i] / top * H / 2); return `M${x(t.at).toFixed(1)} ${(H / 2 - half).toFixed(1)}v${(half * 2).toFixed(1)}`; }).join('');
+      const marks = []; for (const d = new Date(from); d.getTime() < state.now; ) { d.setMonth(d.getMonth() + 1, 1); if (d.getTime() < state.now - 14 * DAY) marks.push(d.getTime()); }
+      return `<div class="row"><span>${n(km, 0, '')} <span class="u">km</span></span><span>${n(sum(list.map(os.seconds)) / 3600, 0, 'm')} <span class="u">h Fahrzeit</span></span><span>${withKm.length ? n(sum(withKm.map((t) => t.km)) / (sum(withKm.map((t) => t.moving)) / 3600), 1, 'm') : '–'} <span class="u">km/h</span></span><span>${n(list.length, 0, 'm')} <span class="u">Touren</span></span></div>
+        <svg width="${w}" height="${H + 16}" style="margin-top:4px" role="img" aria-label="Belastung jeder Tour der letzten zwölf Monate"><path d="${bar(false)}" stroke="#cdbfa9" stroke-width="${list.length > 250 ? 1.4 : 2}" stroke-linecap="round" opacity=".62"/><path d="${bar(true)}" stroke="${ORANGE}" stroke-width="3" stroke-linecap="round" style="filter:drop-shadow(0 0 6px ${ORANGE})"/>${marks.filter((_, i) => w > 420 || i % 2).map((t) => `<text class="tick" x="${x(t)}" y="${H + 13}">${month(t).replace('.', '')}</text>`).join('')}</svg>
+        <div class="row foot"><span><b>${f(Math.max(0, ...list.map((t) => t.km ?? 0)), 1)}</b> <span class="u">km längste Tour</span></span>${climbs.length ? `<span><b>${f(sum(climbs.map((t) => t.climb)))}</b> <span class="u">Höhenmeter</span></span>` : ''}<span><b>${f(list.length ? km / Math.max(1, list.filter((t) => t.km).length) : 0, 1)}</b> <span class="u">km pro Tour</span></span></div>`;
+    } },
+    form: { title: 'Form-Welle', icon: 'form', head: () => 'Letzte 12 Wochen', body(w, h) {
+      const list = D.course.slice(-84), s = list.at(-1), H = h - 50, weeks = D.tours.filter((t) => t.at > state.now - 84 * DAY), score = Math.round(os.formScore(s.form));
+      // Die Tagesbelastung ist über 7 Tage geglättet, sonst wäre sie eine Zickzacklinie.
+      const daily = list.map((_, i) => mean(D.course.slice(Math.max(0, D.course.length - list.length + i - 6), D.course.length - list.length + i + 1).map((d) => d.load)));
+      const all = [...list.flatMap((d) => [d.fitness, d.fatigue, d.form]), ...daily], lo = Math.min(...all), hi = Math.max(...all), x = (i) => i / Math.max(1, list.length - 1) * w, y = (v) => H - 6 - (v - lo) / (hi - lo || 1) * (H - 14);
+      const path = (values, stroke, width, more = '') => `<path d="${smooth(values.map((v, i) => [x(i), y(v)]).filter((_, i) => i % 3 === (list.length - 1) % 3))}" fill="none" stroke="${stroke}" stroke-width="${width}" stroke-linecap="round" ${more}/>`;
+      const label = s.form <= -30 ? 'Stark negativ' : s.form < -10 ? 'Negativ' : s.form <= 5 ? 'Ausgeglichen' : 'Positiv';
+      const per = (key) => { const own = weeks.filter((t) => key(t) != null); return own.length ? sum(own.map(key)) / 12 : null; }, km = per((t) => t.km), hours = per(os.seconds), climb = per((t) => t.climb);
+      return `<svg width="${w}" height="${H}" role="img" aria-label="Verlauf von Fitness, Ermüdung, Form und Belastung">${path(daily, '#8d8475', 1.5, 'opacity=".8"')}${path(list.map((d) => d.fatigue), ORANGE, 2)}${path(list.map((d) => d.form), C.easy, 2)}${path(list.map((d) => d.fitness), AMBER, 2.5, `style="filter:drop-shadow(0 0 6px ${AMBER})"`)}</svg>
+        <div style="position:absolute;left:50%;top:${H / 2}px;transform:translate(-50%,-50%);text-align:center;padding:10px 26px;background:radial-gradient(closest-side,rgba(38,35,26,.94),rgba(38,35,26,.8) 62%,transparent)"><b class="n xl">${signed(s.form)}</b><div style="font-weight:600">${label}</div><div class="u">${score} von 100</div></div>
+        <div class="foot"><ul class="legend" style="margin:0 0 5px"><li style="--c:${AMBER}">Fitness</li><li style="--c:${ORANGE}">Ermüdung</li><li style="--c:${C.easy}">Form</li><li style="--c:#8d8475">Belastung${D.mixed ? ', aus Watt und Puls gemischt' : ''}</li></ul><div class="row"><span><b>${km === null ? '–' : f(km)}</b> <span class="u">km pro Woche</span></span><span><b>${f(hours / 3600, 1)}</b> <span class="u">h pro Woche</span></span>${climb === null ? '' : `<span><b>${f(climb)}</b> <span class="u">Höhenmeter pro Woche</span></span>`}</div></div>`;
+    } },
+    tours: { title: 'Alle Touren', icon: 'list', head: () => `${plural(D.year.length, 'Tour', 'Touren')} in 12 Monaten`, body(w) {
+      const small = w < 600, cols = [['Datum', (t) => full(t.at)], ['km', (t) => t.km && f(t.km, 1)], ['Dauer', (t) => hm(os.seconds(t))], ['km/h', (t) => t.kmh && f(t.kmh, 1)], ...(small ? [] : [['Watt', (t) => t.watts && f(t.watts)], ['NP', (t) => t.np && f(t.np)], ['Puls', (t) => t.hr && f(t.hr)], ['Höhenmeter', (t) => t.climb != null && f(t.climb)], ['Trittfrequenz', (t) => t.cadence && f(t.cadence)]]), ['Belastung', (t) => f(D.loads.get(t.id).value)], ...(small ? [] : [['Härte', (t) => KIND[os.effort(t, state.profile)]], ['Quelle', (t) => esc(t.source)]])].filter(([name, get]) => name === 'Datum' || D.year.some((t) => get(t)));
+      return `<div class="scroll" tabindex="0"><table><thead><tr>${cols.map(([name]) => `<th>${name}</th>`).join('')}</tr></thead><tbody>${[...D.year].reverse().map((t) => `<tr>${cols.map(([, get]) => `<td>${get(t) || '–'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+    } },
+    imported: { title: 'Eingelesene Daten', icon: 'list', head: () => (D.demo ? 'Beispieldaten' : 'Alle Quellen zusammen'), body() {
+      const l = D.tours, has = (key) => f(l.filter((t) => t[key] != null).length);
+      return `<table><tbody>${[['Erkannte Radaktivitäten', f(l.length)], ['Zeitraum', l.length ? `${full(l[0].at)} – ${full(l.at(-1).at)}` : '–'], ['Gesamtkilometer', `${f(sum(l.map((t) => t.km ?? 0)))} km`], ['Gesamtfahrzeit', `${f(sum(l.map(os.seconds)) / 3600)} Stunden`], ['Aktivitäten mit Leistung', has('watts')], ['Aktivitäten mit Herzfrequenz', has('hr')], ['Aktivitäten mit Höhenmetern', has('climb')], ['Aktivitäten mit Trittfrequenz', has('cadence')]].map(([k, v]) => `<tr><td>${k}</td><td><b>${v}</b></td></tr>`).join('')}</tbody></table>
+        ${D.demo ? '<p class="why" style="margin-top:12px">Lies eigene Dateien ein oder verbinde Coros in der App unter „Mehr“. Dann verschwinden die Beispieldaten.</p>' : ''}`;
+    } },
+    quality: { title: 'Datenprüfung', icon: 'shield', head: () => 'Alle Touren', body() {
+      const skip = state.files.reduce((a, x) => ({ type: a.type + (x.skipped?.type ?? 0), date: a.date + (x.skipped?.date ?? 0), assumed: a.assumed + (x.assumed ?? 0) }), { type: 0, date: 0, assumed: 0 });
+      const gaps = []; for (let i = 1; i < D.tours.length; i++) if (D.tours[i].at - D.tours[i - 1].at > 28 * DAY) gaps.push(`${day(D.tours[i - 1].at)} bis ${full(D.tours[i].at)}`);
+      const open = state.archive && !state.archive.complete;
+      const without = (key) => D.tours.filter((t) => t[key] == null).length;
+      const rows = [['Doppelte Touren zusammengeführt', D.removed], ...(Object.keys(D.issues).length ? Object.entries(D.issues) : [['Unplausible Werte', 0]]), ['Touren ohne Leistung', without('watts')], ['Touren ohne Puls', without('hr')], ['Touren ohne Distanz', without('km')], ['Touren ohne Höhenmeter', without('climb')], ...(skip.type ? [['Andere Sportarten ausgelassen', skip.type]] : []), ...(skip.date ? [['Zeilen ohne lesbares Datum', skip.date]] : []), ...(skip.assumed ? [['Ohne Sportart, nach Tempo als Rad gewertet', skip.assumed]] : [])];
+      return `<div class="scroll"><table><tbody>${rows.map(([k, v]) => `<tr><td style="white-space:normal">${k}</td><td><b>${f(v)}</b></td></tr>`).join('')}</tbody></table>
+        <p class="why" style="margin-top:12px">${gaps.length ? `Mehr als 4 Wochen ohne Tour: ${gaps.slice(-4).join('; ')}.` : 'Keine Lücke über 4 Wochen.'}</p>${open ? '<p class="why" style="margin-top:8px">Coros ist noch nicht vollständig geladen. Den Rest holt die App beim nächsten Öffnen.</p>' : ''}
+        ${state.files.length ? `<p class="why" style="margin-top:8px">Dateien: ${state.files.map((x) => esc(x.name)).join(', ')}</p><button class="pill" data-act="forget" style="margin-top:10px">Eingelesene Dateien entfernen</button>` : ''}</div>`;
+    } },
+    profile: { title: 'Fahrerprofil', icon: 'user', head: () => 'Nur auf diesem Gerät', body() {
+      const p = state.profile, tip = [['ftp', D.tip.ftp, 'W', 'FTP', 'geschätzt aus 95 % deiner besten 20 Minuten der letzten 90 Tage'], ['maxHr', D.tip.maxHr, 'bpm', 'Maximalpuls', 'in einer Tour der letzten 12 Monate gemessen, kann auch ein Messfehler sein']].filter(([, v]) => v && !D.demo);
+      return `<form class="profile"><label>Name<input name="name" maxlength="30" autocomplete="off" value="${esc(p.name)}"></label><label>FTP in Watt<input name="ftp" inputmode="numeric" value="${p.ftp}"></label><label>Maximalpuls in bpm<input name="maxHr" inputmode="numeric" value="${p.maxHr}"></label><button class="pill main" style="grid-column:1;justify-content:center;min-height:42px">Speichern</button></form>
+        ${tip.map(([key, v, unit, name, why]) => `<div class="note"><span><b>Vorschlag: ${name} ${v} ${unit}</b><br><span class="u">${why}</span></span><button class="pill" data-tip="${key}">Übernehmen</button></div>`).join('')}<p class="why" style="margin-top:14px">FTP und Maximalpuls bestimmen Zonen, Belastung und die Einteilung in lockere und intensive Touren. Sie ändern sich nur, wenn du es sagst.</p>`;
+    } },
+    method: { title: 'So wird gerechnet', icon: 'sum', head: () => '', body() {
+      return `<div class="scroll stack why" style="max-width:none"><p><b>Belastung mit Watt:</b> Stunden × (NP / FTP)² × 100. Ohne NP zählt die Durchschnittsleistung, das ist eine Schätzung.</p><p><b>Belastung ohne Watt:</b> Minuten × Durchschnittspuls / 150, ohne Puls nur die Minuten. Beides ist vereinfacht.</p><p><b>Fitness und Ermüdung:</b> geglättete Tagesbelastung mit Zeitkonstanten von 42 und 7 Tagen. Faktor je Tag: 1 − e^(−1/42) und 1 − e^(−1/7). Start bei 0 mit deiner ersten Tour, deshalb sind die ersten Wochen zu niedrig.</p><p><b>Form:</b> Fitness minus Ermüdung. Skala: −30 oder weniger ist 0, +10 oder mehr ist 100.</p><p><b>Locker:</b> bis 75 % der FTP, ohne Watt bis 75 % des Maximalpulses. <b>Intensiv:</b> über 90 % der FTP oder über 85 % des Maximalpulses.</p><p><b>Hoher Puls für die Leistung:</b> mehr als eine Standardabweichung über der Ausgleichsgeraden. Hitze, Strecke und Tagesform spielen mit.</p><p>Alle Angaben sind Schätzungen und kein medizinischer Rat.</p></div>`;
+    } },
+  };
+
+  const LAYOUT = {
+    overview: () => [['activity', 25, 525, 341, 243], ['helix', 375, 525, 341, 243], ['heart', 725, 525, 341, 243], [!D.ghost.reason ? 'ghost' : !D.zones.reason ? 'zones' : 'top', 1075, 525, 340, 530], ['wave', 25, 777, 516, 278], ['form', 550, 777, 516, 278]],
+    performance: () => [['zones', 100, 120, 650, 460], ['pulse', 765, 120, 650, 460], ['ghost', 100, 595, 650, 460], ['top', 765, 595, 650, 460]],
+    training: () => [['activity', 100, 120, 650, 300], ['wave', 765, 120, 650, 300], ['tours', 100, 435, 1315, 620]],
+    recovery: () => [['helix', 100, 120, 1315, 460], ['form', 100, 595, 870, 460], ['heart', 985, 595, 430, 460]],
+    analytics: () => [['imported', 100, 120, 650, 460], ['quality', 765, 120, 650, 460], ['profile', 100, 595, 650, 460], ['method', 765, 595, 650, 460]],
+  };
+  // In der App liegt das Fahrerprofil unter „Mehr“.
+  if (embedded) LAYOUT.analytics = () => [['imported', 100, 120, 650, 460], ['quality', 765, 120, 650, 460], ['method', 100, 595, 1315, 460]];
+  const PHONE = { activity: 262, helix: 270, heart: 270, ghost: 540, zones: 560, top: 520, wave: 326, form: 350, pulse: 340 };
+  const NAV = [['overview', 'Overview', '<path d="M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z"/>'], ['performance', 'Performance', ICON.zone], ['training', 'Training', ICON.bike], ['recovery', 'Recovery', '<path d="M20 14A8.500 8.500 0 1110 4a7 7 0 0010 10z"/>'], ['analytics', 'Analytics', '<path d="M4 20V11M10 20V4M16 20v-7M21 20H3"/>']];
+  const wide = () => document.documentElement.clientWidth, tall = () => document.documentElement.clientHeight, mobile = () => wide() < 900;
+
+  function header() {
+    const s = D.course.at(-1), last = D.tours.at(-1), week = D.tours.filter((t) => t.at > state.now - 7 * DAY), h = new Date(state.now).getHours(), name = state.profile.name || 'Fahrer';
+    const ago = last ? Math.round((os.midnight(state.now) - os.midnight(last.at)) / DAY) : null;
+    const line = [`${f(sum(week.map((t) => t.km ?? 0)))} km in 7 Tagen`, s && `Form ${signed(s.form)}`, last && `letzte Tour ${ago === 0 ? 'heute' : ago === 1 ? 'gestern' : `vor ${ago} Tagen`}`].filter(Boolean).join(', ');
+    return `<div class="top"><div class="brand"><div class="signet"><svg viewBox="0 0 24 24" fill="none" stroke="#1c0d03" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON.bike}</svg></div><div><b>Cycling OS</b><small>PERFORMANCE DASHBOARD</small></div></div>
+      ${location.protocol.startsWith('http') ? '<a class="home" href="index.html">Zur App</a>' : ''}
+      <div class="greet"><h1>${h < 5 ? 'Gute Nacht' : h < 11 ? 'Guten Morgen' : h < 18 ? 'Guten Tag' : 'Guten Abend'}, ${esc(name)}</h1><p>${line}</p>${D.demo ? '<span class="demo-flag">BEISPIELDATEN</span>' : ''}</div>
+      <button class="rider" data-view="analytics" aria-label="Fahrerprofil ändern"><i>${esc(name[0].toUpperCase())}</i><span><b>${esc(name)}</b><small>FTP ${f(state.profile.ftp)} W<br>Max. ${f(state.profile.maxHr)} bpm</small></span></button></div>`;
+  }
+  function heroInfo() {
+    const auto = D.pulse, kinds = new Set(D.year.map((t) => os.effort(t, state.profile)));
+    const items = [auto && [C.high, 'Hoher Puls für die Leistung'], kinds.has('hard') && [C.hard, 'Intensiv'], [C.normal, 'Normal'], kinds.has('easy') && [C.easy, 'Locker']].filter(Boolean);
+    return `<div class="hero-info"><h2>Cycling Galaxy</h2><p class="big"><b>${f(D.year.length)}</b> Radaktivitäten${auto ? `, <b style="color:#ff9b68">${f(auto.high.size)}</b> auffällig` : ''}</p><p style="font-size:12px">${auto ? 'Auffälligkeit, keine Diagnose. ' : 'Auffälligkeiten brauchen Watt und Puls. '}${mobile() ? 'Tippe' : 'Klicke'} einen Stern an.${!D.byPower && D.year.some((t) => t.watts) ? ` Nur ${f(D.year.filter((t) => t.watts).length)} Touren haben Watt, die Höhe zeigt deshalb den Puls.` : ''}</p><ul class="legend">${items.map(([c, t]) => `<li style="--c:${c}">${t}</li>`).join('')}</ul></div>`;
+  }
+
+  const stage = $('#stage');
+  function section([id, x, y, w, h], i) {
+    const small = mobile();
+    const card = CARDS[id], W = (small ? Math.min(wide(), 600) - 28 - 32 : w - 40), H = (small ? PHONE[id] ?? 300 : h) - 72, fixed = !small || PHONE[id], head = card.head();
+    return `<section class="card glass" data-card="${id}" style="${small ? (fixed ? `${id === 'activity' ? 'height' : 'min-height'}:${PHONE[id]}px` : '') : `left:${x}px;top:${y}px;width:${w}px;height:${h}px`};--d:${(0.08 * i).toFixed(2)}s"><header><i><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[card.icon]}</svg></i><h2>${card.title}</h2>${head.startsWith('<') ? head : `<span>${head}</span>`}</header><div class="body">${D.tours.length || id === 'profile' || id === 'method' ? card.body(W, H) : empty(embedded ? 'Noch keine Radtouren. Verbinde Coros unter „Mehr“ oder lies dort Dateien ein.' : 'Noch keine Radtouren vorhanden.')}</div></section>`;
+  }
+  const heroHtml = () => `<div class="hero"><canvas id="galaxy" tabindex="0" role="img" aria-label="Sternenfeld aller Radaktivitäten. Mit den Pfeiltasten von Tour zu Tour wechseln."></canvas>${heroInfo()}<div class="star-tip glass" hidden></div></div>`;
+  // Füllt alle Platzhalter der App, ohne den Rest der Seite anzufassen.
+  function fill(enter = false) {
+    let i = 0;
+    for (const slot of document.querySelectorAll('[data-rad]')) {
+      const { rad, at } = slot.dataset;
+      slot.innerHTML = rad === 'hero' ? heroHtml() : rad === 'pills' ? pills() : section([rad, ...at.split(',').map(Number)], i++);
+    }
+    galaxy.reset(enter); helix.reset();
+    if (enter && !calm.matches) countUp();
+  }
+  function draw(enter = false) {
+    if (embedded) { fill(enter); return; }
+    const small = mobile(), width = small ? wide() : 1440, hero = state.view === 'overview';
+    document.body.className = small ? 'mobile' : 'wide';
+    stage.style.transform = small ? '' : `scale(${Math.min(wide() / 1440, tall() / 1080)}) translate(-50%, -50%)`;
+    const cards = LAYOUT[state.view]().map(section).join('');
+    stage.innerHTML = `${header()}<nav aria-label="Ansichten">${NAV.map(([id, name, icon]) => `<button data-view="${id}" ${state.view === id ? 'aria-current="page"' : ''} aria-label="${name}"><svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg><span>${name}</span></button>`).join('')}</nav>
+      <main class="view ${state.view} ${enter && !calm.matches ? 'enter' : ''}">${hero ? heroHtml() : ''}${small && hero ? pills() : ''}${cards}</main>${small && hero ? '' : pills()}`;
+    galaxy.reset(enter); helix.reset();
+    if (enter && !calm.matches) countUp();
+  }
+  const pills = () => `<div class="pills"><button class="pill main" data-act="import">Daten einlesen</button><button class="pill" data-act="photo">Foto wählen</button>${state.photo ? '<button class="pill" data-act="nophoto">Foto entfernen</button>' : ''}</div>`;
+  function countUp() {
+    const items = [...document.querySelectorAll('[data-n]')].map((el) => [el, Number(el.dataset.n), Number(el.dataset.d)]), start = performance.now();
+    requestAnimationFrame(function step(t) { const p = Math.min(1, Math.max(0, t - start) / 1100), e = 1 - (1 - p) ** 3; for (const [el, v, d] of items) el.textContent = f(v * e, d); if (p < 1) requestAnimationFrame(step); });
+  }
+
+  // ---- Canvas
+  function fit(canvas, w, h) { const ratio = Math.min(2, devicePixelRatio * (mobile() ? 1 : Math.max(1, stage.getBoundingClientRect().width / 1440))); canvas.width = Math.round(w * ratio); canvas.height = Math.round(h * ratio); const g = canvas.getContext('2d'); g.setTransform(ratio, 0, 0, ratio, 0, 0); return g; }
+  const sprites = {};
+  function sprite(c) {
+    if (sprites[c]) return sprites[c];
+    const s = document.createElement('canvas'); s.width = s.height = 64; const g = s.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    r.addColorStop(0, '#fff'); r.addColorStop(0.12, c); r.addColorStop(0.3, `${c}66`); r.addColorStop(1, `${c}00`); g.fillStyle = r; g.fillRect(0, 0, 64, 64);
+    return (sprites[c] = s);
+  }
+  const visible = (el) => { const b = el.getBoundingClientRect(); return b.bottom > 0 && b.top < tall(); };
+
+  const galaxy = (() => {
+    let canvas, g, W, H, stars = [], dust = [], born = 0, range;
+    const random = (() => { let s = 7; return () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; })(), bell = () => (random() + random() + random() + random() - 2) / 2;
+    function reset(enter) {
+      canvas = $('#galaxy'); if (!canvas) return;
+      W = mobile() ? Math.min(wide(), 600) : 1336; H = mobile() ? 330 : 400; g = fit(canvas, W, H);
+      born = enter && !calm.matches ? performance.now() : -1e9;
+      const watts = D.byPower, up = (t) => (watts ? t.watts : t.hr), list = D.year.filter((t) => t.kmh && up(t)), span = (v) => { const a = Math.min(...v), b = Math.max(...v); return b > a ? [a, b] : [a - 1, b + 1]; };
+      range = list.length ? { x: span(list.map((t) => t.kmh)), y: span(list.map(up)), label: watts ? 'Leistung' : 'Herzfrequenz', unit: watts ? 'W' : 'bpm' } : null;
+      const ex = mobile() ? 1.05 : 2.75, from = os.shift(state.now, -365), top = Math.max(1, ...list.map((t) => t.km ?? 0));
+      stars = list.map((t, i) => ({ t, c: color(t), r: 5 + 13 * Math.sqrt((t.km ?? 1) / top), p: [((t.kmh - range.x[0]) / (range.x[1] - range.x[0]) * 2 - 1) * ex, ((up(t) - range.y[0]) / (range.y[1] - range.y[0]) * 2 - 1) * 0.78, ((t.at - from) / (state.now - from) * 2 - 1) * 1.7], s: [bell() * 9, bell() * 5, bell() * 7], phase: i * 1.7 }));
+      if (!dust.length) dust = Array.from({ length: 2000 }, (_, i) => ({ p: i % 3 ? [bell() * 5.4, bell() * 1.1, bell() * 3.4] : [bell() * 9, bell() * 3.2, bell() * 5], a: 0.12 + random() * 0.5, c: random() < 0.3 ? '#f5a25a' : random() < 0.2 ? '#9fb3c8' : '#ffe6c4', s: random() < 0.08 ? 1.8 : 1 }));
+      range && (range.ex = ex); range && (range.from = from);
+      frame(performance.now());
+    }
+    let project;
+    function frame(now) {
+      if (!canvas?.isConnected) return;
+      const time = calm.matches ? 0 : now / 1000, angle = 0.30 + 0.34 * Math.sin(2 * Math.PI * time / 24), ca = Math.cos(angle), sa = Math.sin(angle), cp = Math.cos(0.2), sp = Math.sin(0.2);
+      const F = mobile() ? 760 : 1010, cx = W * (mobile() ? 0.5 : 0.56), cy = H * 0.5, joined = Math.min(1, (now - born) / 2000), fly = 1 - (1 - joined) ** 3;
+      project = ([x, y, z]) => { const xr = x * ca + z * sa, zr = -x * sa + z * ca, yr = y * cp - zr * sp, depth = 6.4 + y * sp + zr * cp, k = F / depth; return [cx + xr * k, cy - yr * k, k / (F / 6.4)]; };
+      g.clearRect(0, 0, W, H);
+      const glow = g.createRadialGradient(cx, cy, 0, cx, cy, W * 0.42); glow.addColorStop(0, 'rgba(255,176,96,.42)'); glow.addColorStop(0.1, 'rgba(242,106,46,.22)'); glow.addColorStop(0.45, 'rgba(150,64,22,.10)'); glow.addColorStop(1, 'rgba(0,0,0,0)');
+      g.save(); g.translate(0, cy); g.scale(1, 0.62); g.translate(0, -cy); g.fillStyle = glow; g.fillRect(0, -H, W, H * 3); g.restore();
+      for (const d of dust) { const [x, y, k] = project(d.p); if (x < 0 || x > W || y < 0 || y > H) continue; g.globalAlpha = Math.min(1, d.a * k * fly); g.fillStyle = d.c; g.fillRect(x, y, d.s * k, d.s * k); }
+      g.globalAlpha = 1;
+      if (range) axes();
+      const placed = stars.map((s) => { const p = s.p.map((v, i) => s.s[i] + (v - s.s[i]) * fly), [x, y, k] = project(p); s.x = x; s.y = y; s.k = k; return s; });
+      g.lineWidth = 0.7; g.strokeStyle = 'rgba(255,214,160,.17)'; g.beginPath(); placed.forEach((s, i) => (i ? g.lineTo(s.x, s.y) : g.moveTo(s.x, s.y))); g.stroke();
+      g.globalCompositeOperation = 'lighter';
+      for (const s of [...placed].sort((a, b) => a.k - b.k)) { const r = s.r * s.k * (calm.matches ? 1 : 1 + 0.09 * Math.sin(time * 1.3 + s.phase)); g.globalAlpha = Math.max(0.35, Math.min(1, s.k * 0.9)); g.drawImage(sprite(s.c), s.x - r, s.y - r, r * 2, r * 2); }
+      g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
+      const picked = placed.find((s) => s.t.id === state.picked), top = D.pulse?.top && placed.find((s) => s.t.id === D.pulse.top.id);
+      for (const s of new Set([top, picked])) if (s) { g.strokeStyle = s === top ? C.high : '#fff1dc'; g.lineWidth = 1.4; g.beginPath(); g.arc(s.x, s.y, s.r * s.k + 5, 0, 7); g.stroke(); if (s === top) { g.globalAlpha = 0.45; g.beginPath(); g.arc(s.x, s.y, s.r * s.k + 10, 0, 7); g.stroke(); g.globalAlpha = 1; } }
+      tip(picked, joined > 0.95);
+    }
+    function axes() {
+      const { ex, x, y, from } = range, o = [-ex, -0.92, -1.8], line = (a, b) => { const p = project(a), q = project(b); g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); g.stroke(); }, text = (at, s, dx = 0, dy = 0, align = 'center', strong) => { const p = project(at), half = g.measureText(s).width; g.fillStyle = strong ? '#fff1dc' : 'rgba(222,208,184,.86)'; g.textAlign = align; g.fillText(s, Math.max(4 + (align === 'center' ? half / 2 : 0), Math.min(W - 4 - (align === 'left' ? half : align === 'center' ? half / 2 : 0), p[0] + dx)), Math.max(12, Math.min(H - 4, p[1] + dy))); };
+      g.font = '500 11px "Avenir Next", system-ui, sans-serif'; g.lineWidth = 1; g.strokeStyle = 'rgba(255,230,190,.34)';
+      line(o, [ex, o[1], o[2]]); line([ex, o[1], o[2]], [ex, o[1], 1.8]); line([ex, o[1], o[2]], [ex, 0.92, o[2]]);
+      const speed = [0.3, 0.5, 0.8].map((q) => [((q * 2) - 1) * ex, x[0] + q * (x[1] - x[0])]);
+      if (!mobile()) speed.forEach(([p, v]) => text([p, o[1], o[2]], f(v), 0, 15));
+      text([mobile() ? 0 : ex * 0.3, o[1], o[2]], 'Geschwindigkeit, km/h', 0, mobile() ? 16 : 15, 'center', true);
+      [0, 1].forEach((q) => text([ex, (q * 2 - 1) * 0.78, o[2]], f(y[0] + q * (y[1] - y[0])), 8, 4, 'left'));
+      text([ex, 0.92, o[2]], `${range.label}, ${range.unit}`, -10 - Math.max(0, project([ex, 0.92, o[2]])[0] + 40 - W), 2, 'right', true);
+      const d = new Date(from); for (let i = 0; i < 12; i++) { d.setMonth(d.getMonth() + 1, 1); if (i % (mobile() ? 4 : 3)) continue; const z = ((d.getTime() - from) / (state.now - from) * 2 - 1) * 1.7; text([ex, o[1], z], month(d.getTime()).replace('.', ''), 0, 15); }
+      text([ex, o[1], 1.8], 'Zeit', 0, 30, 'center', true);
+    }
+    function tip(star, ready) {
+      const el = $('.star-tip'); if (!el) return;
+      el.hidden = !star || !ready; if (el.hidden) return;
+      if (el.dataset.id !== star.t.id) { el.dataset.id = star.t.id; const t = star.t; el.innerHTML = `<b>${weekday(t.at)}, ${full(t.at)}</b>${factList(facts(t))}${D.pulse?.high.has(t.id) ? '<p class="flag">Hoher Puls für die Leistung</p>' : ''}`; }
+      const w = 212, h = el.offsetHeight, right = star.x + 24 + w < W - 6, x = Math.max(6, right ? star.x + 24 : star.x - 24 - w), y = Math.max(4, Math.min(H - h - 4, star.y - h / 2));
+      el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+    }
+    function pick(e) {
+      const b = canvas.getBoundingClientRect(), k = b.width / W, x = (e.clientX - b.left) / k, y = (e.clientY - b.top) / k;
+      const near = stars.map((s) => [Math.hypot(s.x - x, s.y - y) - s.r * s.k / 2, s]).sort((a, c) => a[0] - c[0])[0];
+      state.picked = near && near[0] < 24 ? near[1].t.id : null;
+    }
+    function step(by) { if (!stars.length) return; const i = stars.findIndex((s) => s.t.id === state.picked); state.picked = stars[i < 0 ? stars.length - 1 : Math.max(0, Math.min(stars.length - 1, i + by))].t.id; }
+    return { reset, frame, pick, step, get stars() { return stars; }, live: () => canvas?.isConnected && visible(canvas) };
+  })();
+
+  const helix = (() => {
+    let canvas, g, W, H, list = [];
+    function reset() { canvas = $('#helix'); if (!canvas) return; W = Number(canvas.dataset.w); H = Number(canvas.dataset.h); g = fit(canvas, W, H); const all = D.course; list = all.slice(-84).map((d, i, own) => { const at = all.length - own.length + i, near = all.slice(Math.max(0, at - 3), at + 4); return { day: d.day, form: mean(near.map((x) => x.form)) }; }); frame(performance.now()); }
+    function frame(now) {
+      if (!canvas?.isConnected || list.length < 2) return;
+      g.clearRect(0, 0, W, H);
+      const turn = (calm.matches ? 1 : now / 1000) * 0.32, waves = W > 700 ? 3.2 : 1.7, top = Math.max(8, ...list.map((d) => Math.abs(d.form))), room = H / 2 - 18, parts = 168;
+      const at = (i, phase) => { const q = i / parts * (list.length - 1), a = list[Math.floor(q)], b = list[Math.min(list.length - 1, Math.floor(q) + 1)], form = a.form + (b.form - a.form) * (1 - Math.cos((q % 1) * Math.PI)) / 2, r = room * (0.34 + 0.66 * Math.abs(form) / top), w = i / parts * waves * 2 * Math.PI + turn + phase; return [10 + i / parts * (W - 20), (H - 14) / 2 + r * Math.cos(w), Math.sin(w)]; };
+      const shapes = [];
+      for (let i = 0; i < parts; i++) for (const [phase, c] of [[0, AMBER], [Math.PI, ORANGE]]) { const p = at(i, phase), q = at(i + 1, phase); shapes.push({ z: p[2], run() { const front = (p[2] + 1) / 2; g.globalAlpha = 0.2 + 0.8 * front; g.strokeStyle = c; g.lineWidth = 1.6 + 3.6 * front; g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); g.stroke(); if (front > 0.55) { g.globalAlpha = (front - 0.55) * 0.42; g.lineWidth = 13; g.stroke(); } } }); }
+      for (let i = 3; i < parts; i += 6) { const p = at(i, 0), q = at(i, Math.PI); shapes.push({ z: -0.02, run() { const l = g.createLinearGradient(0, p[1], 0, q[1]); l.addColorStop(0, AMBER); l.addColorStop(1, ORANGE); g.globalAlpha = 0.34; g.strokeStyle = l; g.lineWidth = 1.3; g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); g.stroke(); g.globalAlpha = 0.9; for (const [e, c] of [[p, AMBER], [q, ORANGE]]) { g.fillStyle = c; g.globalAlpha = 0.3 + 0.35 * (e[2] + 1); g.beginPath(); g.arc(e[0], e[1], 1.6 + 1.1 * (e[2] + 1), 0, 7); g.fill(); } } }); }
+      g.lineCap = 'round'; shapes.sort((a, b) => a.z - b.z).forEach((s) => s.run());
+      g.globalAlpha = 1; g.fillStyle = '#a89d8c'; g.font = '11px "Avenir Next", system-ui, sans-serif'; g.textAlign = 'left'; g.fillText(day(list[0].day), 0, H - 1); g.textAlign = 'right'; g.fillText('heute', W, H - 1);
+    }
+    return { reset, frame, live: () => canvas?.isConnected && visible(canvas) };
+  })();
+  function loop(t) { if (!calm.matches) { if (galaxy.live()) galaxy.frame(t); if (helix.live()) helix.frame(t); } requestAnimationFrame(loop); }
+
+  // ---- Hinweise, Datei- und Fotoauswahl
+  let hush; const status = $('#status');
+  function say(text, bad = false) { status.textContent = text; status.classList.toggle('bad', bad); status.hidden = false; clearTimeout(hush); hush = setTimeout(() => { status.hidden = true; }, 9000); }
+  async function importFiles(files) {
+    const added = [], failed = []; let count = 0;
+    say('Dateien werden gelesen …');
+    for (const file of files) {
+      try {
+        let blob = file, name = file.name;
+        if (/\.gz$/i.test(name)) { blob = await new Response(file.stream().pipeThrough(new DecompressionStream('gzip'))).blob(); name = name.slice(0, -3); }
+        const kind = name.split('.').pop().toLowerCase(), parse = { csv: async () => os.parseCsv(await blob.text()), gpx: async () => os.parseGpx(await blob.text()), json: async () => os.parseJson(await blob.text()), fit: async () => os.parseFit(await blob.arrayBuffer()) }[kind];
+        if (!parse) throw new Error('Format nicht unterstützt. Möglich sind CSV, GPX, FIT und JSON.');
+        const result = await parse(); count += result.tours.length;
+        added.push({ name: file.name, ...result, tours: result.tours.map((t) => ({ ...t, id: `${file.name}-${t.id}` })) });
+      } catch (e) { failed.push(`${file.name}: ${e.message}`); }
+    }
+    if (added.length) { state.files = [...state.files.filter((x) => !added.some((a) => a.name === x.name)), ...added]; await write('cycling-files', state.files); state.week = 0; compute(); state.view = 'analytics'; if (embedded && location.hash !== '#ride/analytics') location.hash = 'ride/analytics'; else draw(true); }
+    say([added.length && `${plural(count, 'Radtour', 'Radtouren')} eingelesen.`, added.length && !count && 'Die Dateien enthielten nur andere Sportarten oder keine lesbaren Touren.', ...failed].filter(Boolean).join(' '), failed.length > 0);
+  }
+  function showPhoto() { const el = $('.photo'); el.hidden = !state.photo; el.style.backgroundImage = state.photo ? `url("${state.photo}")` : ''; }
+  function loadPhoto(file) {
+    const reader = new FileReader(), image = new Image(), fail = () => say('Dieses Bild lässt sich nicht öffnen. Nimm ein JPG oder PNG.', true);
+    reader.onerror = image.onerror = fail; reader.onload = () => { image.src = reader.result; };
+    image.onload = async () => { const k = Math.min(1, 2000 / Math.max(image.width, image.height)), c = document.createElement('canvas'); c.width = Math.round(image.width * k); c.height = Math.round(image.height * k); c.getContext('2d').drawImage(image, 0, 0, c.width, c.height); state.photo = c.toDataURL('image/jpeg', 0.86); showPhoto(); draw(); await write('cycling-photo', state.photo); };
+    reader.readAsDataURL(file);
+  }
+  const files = $('#files'), photo = $('#photo');
+  files.onchange = () => { const list = [...files.files]; files.value = ''; if (list.length) importFiles(list); };
+  photo.onchange = () => { const [file] = photo.files; photo.value = ''; if (file) loadPhoto(file); };
+  addEventListener('dragover', (e) => e.preventDefault());
+  addEventListener('drop', (e) => { e.preventDefault(); if (e.dataTransfer.files.length) importFiles([...e.dataTransfer.files]); });
+
+  const pop = $('.pop');
+  function showPop(el) { const t = D.tours.find((x) => x.id === el.dataset.tour); if (!t) return; pop.innerHTML = `<b>${weekday(t.at)}, ${clock(t.at)} Uhr</b>${factList(facts(t, [['Art', KIND[os.effort(t, state.profile)]]]))}`; pop.hidden = false; const b = el.getBoundingClientRect(); pop.style.left = `${Math.max(8, Math.min(wide() - pop.offsetWidth - 8, b.left + b.width / 2 - pop.offsetWidth / 2))}px`; pop.style.top = `${b.top - pop.offsetHeight - 10 < 6 ? b.bottom + 10 : b.top - pop.offsetHeight - 10}px`; }
+  for (const type of ['pointerover', 'focusin']) stage.addEventListener(type, (e) => { const el = e.target.closest('[data-tour]'); if (el) showPop(el); });
+  for (const type of ['pointerout', 'focusout']) stage.addEventListener(type, (e) => { if (e.target.closest('[data-tour]') && e.pointerType !== 'touch') pop.hidden = true; });
+  addEventListener('scroll', () => { pop.hidden = true; }, true);
+
+  async function saveProfile(next) { state.profile = next; await write('cycling-profile', next); compute(); draw(); dispatchEvent(new Event('rider')); }
+  stage.addEventListener('click', async (e) => {
+    const el = e.target.closest('button, canvas'); if (!el?.dataset.tour) pop.hidden = true;
+    if (!el) return;
+    if (el.dataset.tour) showPop(el);
+    else if (el.id === 'galaxy') { galaxy.pick(e); if (calm.matches) galaxy.frame(performance.now()); }
+    else if (el.dataset.view && !embedded) { if (state.view !== el.dataset.view) { state.view = el.dataset.view; draw(true); scrollTo(0, 0); $(`nav [data-view="${state.view}"]`).focus({ preventScroll: true }); } }
+    else if (el.dataset.week) { state.week = Math.min(0, state.week + Number(el.dataset.week)); const card = el.closest('[data-card]').dataset.card, by = el.dataset.week; draw(); $(`[data-card="${card}"] [data-week="${by}"]`)?.focus({ preventScroll: true }); }
+    else if (el.dataset.act === 'import') files.click();
+    else if (el.dataset.act === 'photo') photo.click();
+    else if (el.dataset.act === 'nophoto') { state.photo = null; showPhoto(); draw(); write('cycling-photo', undefined); }
+    else if (el.dataset.act === 'forget') { state.files = []; await write('cycling-files', undefined); state.week = 0; compute(); draw(); say('Eingelesene Dateien entfernt.'); }
+    else if (el.dataset.tip) saveProfile({ ...state.profile, [el.dataset.tip]: D.tip[el.dataset.tip] });
+  });
+  stage.addEventListener('keydown', (e) => { if (e.target.id !== 'galaxy' || !['ArrowLeft', 'ArrowRight'].includes(e.key)) return; e.preventDefault(); galaxy.step(e.key === 'ArrowLeft' ? -1 : 1); if (calm.matches) galaxy.frame(performance.now()); });
+  stage.addEventListener('submit', async (e) => {
+    if (!e.target.matches('form.profile')) return;
+    e.preventDefault(); const form = new FormData(e.target), ftp = Number(form.get('ftp')), maxHr = Number(form.get('maxHr'));
+    if (!(Number.isInteger(ftp) && ftp >= 50 && ftp <= 600)) return say('FTP: bitte eine ganze Zahl von 50 bis 600 eingeben.', true);
+    if (!(Number.isInteger(maxHr) && maxHr >= 100 && maxHr <= 230)) return say('Maximalpuls: bitte eine ganze Zahl von 100 bis 230 eingeben.', true);
+    await saveProfile({ name: String(form.get('name')).trim(), ftp, maxHr }); say('Fahrerprofil gespeichert.');
+  });
+  let size = ''; if (!embedded) addEventListener('resize', () => { const next = mobile() ? wide() : `${wide()}x${tall()}`; if (next !== size) { size = next; draw(); } });
+  calm.addEventListener('change', () => draw());
+
+  async function loadAll() { const [archive, list, profile, picture] = await Promise.all(['tours', 'cycling-files', 'cycling-profile', 'cycling-photo'].map(read)); state.archive = archive ?? null; state.files = list ?? []; state.profile = { name: '', ftp: 250, maxHr: 183, ...profile }; state.photo = picture ?? null; }
+  document.addEventListener('visibilitychange', async () => { if (document.hidden || document.activeElement?.tagName === 'INPUT') return; const before = JSON.stringify([state.archive?.tours.length, new Date(state.now).getDate()]); await loadAll(); if (JSON.stringify([state.archive?.tours.length, new Date().getDate()]) !== before) { compute(); draw(); } });
+  await loadAll(); compute(); showPhoto(); if (!embedded) draw(true); requestAnimationFrame(loop);
+  return {
+    fill, say,
+    // Platzhalter für eine der fünf Rad-Ansichten
+    slots(view) { state.view = view; return `${view === 'overview' ? '<div data-rad="hero"></div>' : ''}<div data-rad="pills"></div>${LAYOUT[view]().map(([id, ...at]) => `<div data-rad="${id}" data-at="${at}"></div>`).join('')}`; },
+    async reload() { await loadAll(); compute(); showPhoto(); fill(); dispatchEvent(new Event('rider')); },
+    profile: () => state.profile,
+  };
+};
+if (!new URLSearchParams(location.search).has('core')) CyclingOS.mount();
+</script>
+</body>
+</html>
