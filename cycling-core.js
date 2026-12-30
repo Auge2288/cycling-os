@@ -246,14 +246,15 @@ window.CyclingOS = (() => {
   }
 
   const FIT_EPOCH = 631065600000;
-  function parseFit(buffer, source = 'FIT') {
+  // Liest die gewünschten Nachrichten. stop(Nummer, Nachricht) beendet das Lesen vorzeitig.
+  function fitMessages(buffer, wanted, stop = () => false) {
     const view = new DataView(buffer), broken = () => new Error('Die FIT-Datei ist beschädigt oder unvollständig.');
     if (buffer.byteLength < 14 || view.getUint32(8) !== 0x2e464954) throw new Error('Das ist keine FIT-Datei.');
     const end = view.getUint8(0) + view.getUint32(4, true);
     if (end > buffer.byteLength) throw broken();
     // Grundtyp: [Bytes, Leser, ungültiger Wert]
     const TYPES = { 0: [1, 'getUint8', 255], 1: [1, 'getInt8', 127], 2: [1, 'getUint8', 255], 3: [2, 'getInt16', 32767], 4: [2, 'getUint16', 65535], 5: [4, 'getInt32', 2147483647], 6: [4, 'getUint32', 4294967295], 10: [1, 'getUint8', 0], 11: [2, 'getUint16', 0], 12: [4, 'getUint32', 0], 13: [1, 'getUint8', 255] };
-    const definitions = {}, sessions = [], records = []; let at = view.getUint8(0), clock = 0;
+    const definitions = {}, found = []; let at = view.getUint8(0), clock = 0;
     try {
       while (at < end) {
         const head = view.getUint8(at++);
@@ -268,16 +269,21 @@ window.CyclingOS = (() => {
         if (!def) throw broken();
         for (const [id, size, base] of def.own) {
           const type = TYPES[base & 31];
-          if (type && size === type[0]) { const v = view[type[1]](at, def.little); if (v !== type[2]) message[id] = v; }
+          if (type && size && size % type[0] === 0) { const v = view[type[1]](at, def.little); if (v !== type[2]) message[id] = v; } // von Listen zählt der erste Wert
           at += size;
         }
         at += def.skip;
         if (at > end) throw broken();
         if (head & 0x80) { const offset = head & 31; clock += (offset - (clock & 31) + 32) & 31; message[253] = clock; } else if (message[253]) clock = message[253];
-        if (def.global === 18) sessions.push(message);
-        else if (def.global === 20 && message[253]) records.push(message);
+        if (!wanted.includes(def.global)) continue;
+        message.global = def.global; found.push(message);
+        if (stop(def.global, message)) break;
       }
     } catch { throw broken(); }
+    return found;
+  }
+  function parseFit(buffer, source = 'FIT') {
+    const all = fitMessages(buffer, [18, 20]), sessions = all.filter((m) => m.global === 18), records = all.filter((m) => m.global === 20 && m[253]);
     const time = (v) => v * 1000 + FIT_EPOCH, scale = (v, by) => (v === undefined ? null : v / by);
     if (!sessions.length && records.length) sessions.push({ 2: records[0][253], 253: records.at(-1)[253] });
     if (!sessions.length) throw new Error('Die FIT-Datei enthält keine Aktivität.');
@@ -478,5 +484,5 @@ window.CyclingOS = (() => {
   }
   const demoRecords = (now) => ({ power: [[60, 520, 40], [300, 335, 75], [600, 300, 20], [1200, 270, 51], [1800, 256, 51], [3600, 238, 96]].map(([secs, watts, days]) => ({ secs, watts, at: shift(now, -days) })), fast: [{ km: 20, secs: 2050, at: shift(now, -12) }, { km: 50, secs: 5700, at: shift(now, -82) }] });
 
-  return { powerOf, power, curve, perKilo, bests, demoRecords, DAY, HOUR, sum, mean, midnight, shift, toNumber, toSeconds, toDate, isRide, parseCsv, parseJson, parseGpx, parseFit, dedupe, check, seconds, load, effort, course, formScore, pulse, riegel, ghost, ZONES, zones, suggest, demoTours };
+  return { powerOf, power, curve, perKilo, bests, demoRecords, DAY, HOUR, sum, mean, midnight, shift, toNumber, toSeconds, toDate, isRide, parseCsv, parseJson, parseGpx, fitMessages, parseFit, dedupe, check, seconds, load, effort, course, formScore, pulse, riegel, ghost, ZONES, zones, suggest, demoTours };
 })();

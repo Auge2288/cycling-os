@@ -33,13 +33,13 @@ window.CyclingOS.mount = async ({ embedded = false, weights = () => [] } = {}) =
 
   const DEFAULTS = { name: '', ftp: 250, maxHr: 183 };
   // ftp: nur ein wirklich eingetragener Wert, sonst null. profile.ftp enthält dann die Vorbelegung.
-  const state = { view: 'overview', now: Date.now(), profile: DEFAULTS, ftp: null, records: null, files: [], archive: null, photo: null, week: null, picked: null, last: null };
+  const state = { view: 'overview', now: Date.now(), profile: DEFAULTS, ftp: null, records: null, files: [], archive: null, garmin: null, photo: null, week: null, picked: null, last: null };
   const forceDemo = new URLSearchParams(location.search).has('demo');
   let D = null; // alles Berechnete
 
   function compute() {
     const now = state.now = Date.now(), profile = state.profile;
-    let raw = [...(state.archive?.tours ?? []), ...state.files.flatMap((x) => x.tours)].filter((t) => os.isRide(t.type) !== false);
+    let raw = [...(state.archive?.tours ?? []), ...(state.garmin?.tours ?? []), ...state.files.flatMap((x) => x.tours)].filter((t) => os.isRide(t.type) !== false);
     const demo = forceDemo || (!raw.length && !embedded);
     if (demo) raw = os.demoTours(now);
     const checked = os.check(raw, now), { tours, removed } = os.dedupe(checked.tours);
@@ -440,7 +440,7 @@ window.CyclingOS.mount = async ({ embedded = false, weights = () => [] } = {}) =
   let size = ''; if (!embedded) addEventListener('resize', () => { const next = mobile() ? wide() : `${wide()}x${tall()}`; if (next !== size) { size = next; draw(); } });
   calm.addEventListener('change', () => draw());
 
-  async function loadAll() { const [archive, list, profile, picture, records] = await Promise.all(['tours', 'cycling-files', 'cycling-profile', 'cycling-photo', 'cycling-records'].map(read)); state.records = records ?? null; state.ftp = profile?.ftp ?? null; state.archive = archive ?? null; state.files = list ?? []; state.profile = { ...DEFAULTS, ...profile }; state.photo = picture ?? null; }
+  async function loadAll() { const [archive, list, profile, picture, records, garmin] = await Promise.all(['tours', 'cycling-files', 'cycling-profile', 'cycling-photo', 'cycling-records', 'garmin'].map(read)); state.records = records ?? null; state.ftp = profile?.ftp ?? null; state.archive = archive ?? null; state.garmin = garmin ?? null; state.files = list ?? []; state.profile = { ...DEFAULTS, ...profile }; state.photo = picture ?? null; }
   document.addEventListener('visibilitychange', async () => { if (document.hidden || document.activeElement?.tagName === 'INPUT') return; const before = JSON.stringify([state.archive?.tours.length, new Date(state.now).getDate()]); await loadAll(); if (JSON.stringify([state.archive?.tours.length, new Date().getDate()]) !== before) { compute(); draw(); } });
   await loadAll(); compute(); showPhoto(); if (!embedded) draw(true); requestAnimationFrame(loop);
   return {

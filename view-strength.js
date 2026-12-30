@@ -15,7 +15,7 @@ function overview(a) {
   return card({ title: 'Kraftstatus', icon: 'lift', at: [100, 84, 430, 480], head: h('span', { class: `strong ${TONE[s.level]}` }, LEVELS[s.level]) }, h('p', { class: 'big' }, s.hint),
     s.level !== 'none' && facts([['Trainings pro Woche', number(s.perWeek)], ['Sätze gegenüber den 4 Wochen davor', change(s.change)], ['Wochen mit Training', `${s.active} von 8`], ['Letztes Krafttraining', dayName(a.now - s.idle * 86400000, a.now)],
       ['Erholte Muskelgruppen', `${s.recovered} von 11`], ['Kraftentwicklung', s.intensity === null ? 'nicht beurteilbar' : change(s.intensity)], ['Gesamtstatus', overall.text]]),
-    s.known != null && h('p', { class: 'muted small' }, `${Math.round(s.known * 100)} % deiner Sätze der letzten 8 Wochen tragen in Coros einen Übungsnamen. Nur für sie lässt sich die Kraftentwicklung berechnen.`));
+    s.known != null && h('p', { class: 'muted small' }, `${Math.round(s.known * 100)} % deiner Sätze der letzten 8 Wochen tragen einen Übungsnamen. Nur für sie lässt sich die Kraftentwicklung berechnen.`));
 }
 
 function log(a) {
@@ -28,13 +28,13 @@ function log(a) {
       ...[...groups].map(([name, sets]) => h('div', { class: 'sets' }, h('p', {}, h('span', { class: 'strong' }, setName(name)), sharesOf(name).kind !== 'exercise' && h('span', { class: 'muted small' }, name ? ' nur Bereich bekannt' : ' Muskeln unbekannt')),
         h('p', { class: 'muted' }, sets.map((s) => (s.guessed ? `etwa ${s.count} Sätze nach Dauer` : `${s.reps ?? '?'}${s.kg ? ` × ${number(s.kg)} kg` : ' Wdh.'}${s.sides === 2 ? ' je Seite' : ''}`)).join(' · ')))), x.open && h('p', { class: 'notice' }, 'Die Satzliste fehlt noch, der nächste Abruf versucht es erneut.')));
   };
-  return card({ title: 'Einheiten von Coros', icon: 'watch', at: [545, 84, 428, 971], head: list.length ? `${list.length}` && h('span', {}, `${list.length} insgesamt`) : null }, list.length ? h('ul', { class: 'list log' }, list.slice(0, 60).map(item)) : h('p', { class: 'muted' }, 'Noch kein Krafttraining von Coros geladen.'),
+  return card({ title: 'Krafteinheiten', icon: 'watch', at: [545, 84, 428, 971], head: list.length ? `${list.length}` && h('span', {}, `${list.length} insgesamt`) : null }, list.length ? h('ul', { class: 'list log' }, list.slice(0, 60).map(item)) : h('p', { class: 'muted' }, 'Noch kein Krafttraining von Coros geladen.'),
     list.length > 0 && h('p', { class: 'muted small' }, 'Zwei gleiche Sätze mit weniger als 15 Sekunden Pause zählen als eine Runde je Seite.'));
 }
 
 function values({ strength: s }) {
   const list = s.lifts.filter((x) => x.points.length >= 2), box = card({ title: 'Kraftwerte', icon: 'chart', at: [988, 84, 427, 480] }), body = box.lastChild;
-  if (!list.length) { body.append(h('p', { class: 'muted' }, 'Kraftwerte entstehen, wenn Sätze in Coros einen Übungsnamen und ein Gewicht tragen.')); return box; }
+  if (!list.length) { body.append(h('p', { class: 'muted' }, 'Kraftwerte entstehen, wenn Sätze einen Übungsnamen und ein Gewicht tragen.')); return box; }
   if (!list.some((x) => x.id === lift)) lift = list[0].id;
   const chart = h('div'), value = h('p', { class: 'value' }), info = h('p', { class: 'muted' });
   const draw = () => { const x = list.find((l) => l.id === lift); lineChart(chart, x.points, { label: `Geschätztes Maximum ${x.name}`, onSelect: (p) => { value.replaceChildren(h('span', {}, number(p.value, 0)), ' kg geschätztes Maximum'); info.textContent = `${shortDate(p.at)}: bester Satz ${number(p.weight, 2)} kg × ${p.reps}`; } }); };

@@ -37,7 +37,10 @@ const REGIONS = {
   core: { core: [0.8, 1, 1] },
 };
 const NAMES = {
-  'legs/hips': 'Beine/Hüfte', back: 'Rücken', chest: 'Brust', shoulders: 'Schultern', arms: 'Arme', core: 'Rumpf', 'bench press': 'Bankdrücken', 'box squat': 'Box Squat',
+  'legs/hips': 'Beine/Hüfte', back: 'Rücken', chest: 'Brust', shoulders: 'Schultern', arms: 'Arme', core: 'Rumpf',
+  // Übungsgruppen aus Garmin-Dateien
+  squat: 'Kniebeuge', deadlift: 'Kreuzheben', row: 'Rudern', 'leg raise': 'Beinheben', 'calf raise': 'Wadenheben', 'leg press': 'Beinpresse', 'leg curl': 'Beinbeuger', 'lunge': 'Ausfallschritt', 'pull-up': 'Klimmzug', 'push-up': 'Liegestütz', 'hip thrust': 'Hip Thrust', 'abduction': 'Abduktion', 'hyperextension': 'Rückenstrecker', 'good morning': 'Good Morning', 'chest fly': 'Butterfly', 'biceps curl': 'Bizepscurl', 'triceps extension': 'Trizepsstrecken', 'shoulder press': 'Schulterdrücken', 'lateral raise': 'Seitheben', 'crunch': 'Crunch', 'sit-up': 'Sit-up', 'plank': 'Plank', 'kettlebell swing': 'Kettlebell Swing',
+  'bench press': 'Bankdrücken', 'box squat': 'Box Squat',
   'dumbbell romanian deadlift': 'Rumänisches Kreuzheben mit Kurzhanteln', 'romanian deadlift': 'Rumänisches Kreuzheben', 'seated cable row': 'Rudern am Kabelzug', 'hanging leg raise': 'Beinheben im Hang',
   'lying leg curls': 'Beinbeuger liegend', 'leg extensions': 'Beinstrecker', 'machine reverse fly': 'Reverse Fly', 'shoulder press-machine': 'Schulterpresse', 'seated calf raise': 'Wadenheben sitzend',
   'standing calf raises': 'Wadenheben stehend', 'single-leg calf raise': 'Wadenheben einbeinig', 'pull-ups': 'Klimmzug', 'dumbbell lunges': 'Ausfallschritte', 'step-ups': 'Step-ups', planks: 'Planks', 'standing side leg raises': 'Abduktion stehend',

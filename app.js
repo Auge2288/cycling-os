@@ -8,6 +8,7 @@ import * as load from './view-load.js';
 import * as strength from './view-strength.js';
 import * as settings from './view-settings.js';
 import { analyse } from './analysis.js';
+import { combine, emptyGarmin } from './garmin-files.js';
 import * as coros from './coros-sync.js';
 import { h, longDate } from './dom.js';
 import { route } from './routes.js';
@@ -25,12 +26,21 @@ let cycling = null;
 const ride = { render: (el) => { el.innerHTML = cycling.slots(now().view); } };
 const VIEWS = { today, recovery, load, strength, ride, more: settings };
 
-let known = null;
+let known = null, joined = null;
 const ctx = {
-  demo, data: null, activities: null, ftp: null,
+  demo, data: null, activities: null, garmin: emptyGarmin(), ftp: null,
+  // Coros und Garmin zusammen. Alle Ansichten rechnen damit, gespeichert bleibt beides getrennt.
+  joined() {
+    const own = [ctx.data, ctx.activities, ctx.garmin];
+    if (!joined || !known || own.some((x, i) => x !== joined.own[i])) joined = { own, ...combine({ data: ctx.data, activities: ctx.activities, garmin: ctx.garmin }) };
+    return joined;
+  },
   // Alle Berechnungen für jetzt. Gilt bis zur nächsten Änderung oder höchstens fünf Minuten.
   analysis() {
-    if (!known || Date.now() - known.now > 300000) known = analyse({ data: ctx.data, activities: ctx.activities, tours: ctx.activities.tours, ftp: ctx.ftp, lastSync: demo ? Date.now() : coros.lastSync() }, Date.now());
+    if (!known || Date.now() - known.now > 300000) {
+      const { data, activities } = ctx.joined();
+      known = analyse({ data, activities, tours: activities.tours, ftp: ctx.ftp, lastSync: demo ? Date.now() : coros.lastSync() ?? ctx.garmin.readAt }, Date.now());
+    }
     return known;
   },
   wide: () => document.documentElement.clientWidth >= 900,
@@ -119,8 +129,8 @@ try {
   // Rückkehr von der Coros-Anmeldung: Code sofort einlösen und aus der Adresse entfernen.
   const search = new URLSearchParams(location.search), back = !demo && (search.has('code') || search.has('error'));
   if (back) { window.history.replaceState(null, '', `${location.pathname}#more`); await coros.finish(`?${search}`); }
-  const [data, saved, archive, ftp, mounted] = await Promise.all([demo ? demoData(Date.now()) : store.load(), demo ? demoActivities(Date.now()) : store.loadActivities(), demo ? null : store.loadTours(), demo ? null : store.loadFtp(), window.CyclingOS.mount({ embedded: true, weights: () => ctx.data?.weights ?? [] })]);
-  ctx.data = data; ctx.ftp = ftp; cycling = mounted; ctx.activities = { ...saved, tours: archive?.tours ?? [] };
+  const [data, saved, archive, ftp, garmin, mounted] = await Promise.all([demo ? demoData(Date.now()) : store.load(), demo ? demoActivities(Date.now()) : store.loadActivities(), demo ? null : store.loadTours(), demo ? null : store.loadFtp(), demo ? null : store.loadGarmin(), window.CyclingOS.mount({ embedded: true, weights: () => ctx.data?.weights ?? [] })]);
+  ctx.data = data; ctx.ftp = ftp; ctx.garmin = garmin ?? emptyGarmin(); cycling = mounted; ctx.activities = { ...saved, tours: archive?.tours ?? [] };
   shape = ctx.wide() ? 'wide' : `${document.documentElement.clientWidth}`;
   ctx.render(true);
   if (!demo) navigator.storage?.persist?.().catch(() => {});

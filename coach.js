@@ -53,8 +53,8 @@ export function coach({ muscles, general, load, now, trainedToday, lastSync }) {
   if (enough) notes.push('Die aktuelle Wochenbelastung ist ausreichend.');
   if (upper.wide || lower.wide) notes.push(`Die Schätzung für ${upper.wide && lower.wide ? 'Oberkörper und Beine' : upper.wide ? 'den Oberkörper' : 'die Beine'} ist unsicher, deshalb rechnet der Rat dort vorsichtig.`);
   if (score === null) notes.push('Ohne allgemeine Erholung stützt sich der Rat nur auf Muskeln und Belastung.');
-  if (!lastSync) notes.push('Von Coros wurde noch nichts vollständig abgerufen.');
-  else if (now - lastSync > 36 * 3600000) notes.push('Der letzte Abruf von Coros ist über einen Tag alt. Neuere Trainings fehlen hier.');
+  if (!lastSync) notes.push('Es wurde noch nichts vollständig abgerufen oder eingelesen.');
+  else if (now - lastSync > 36 * 3600000) notes.push('Die letzten Daten sind über einen Tag alt. Neuere Trainings fehlen hier.');
 
   const option = (id, name, ok, soft, next) => ({ id, name, state: ok ? 'good' : soft ? 'light' : 'no', next });
   const block = veryLow || trainedToday;

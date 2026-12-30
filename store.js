@@ -62,7 +62,10 @@ export const saveRecords = (records) => extra('readwrite', (s) => s.put(records,
 // Alle Aktivitäten von Coros. Eigener Schlüssel, weil sie sich jederzeit neu holen lassen und nicht in die Sicherung gehören.
 export const loadActivities = async () => ({ list: [], done: {}, complete: false, ...await extra('readonly', (s) => s.get('activities')) });
 export const saveActivities = (value) => extra('readwrite', (s) => s.put(value, 'activities'));
-export const clearCycling = () => extra('readwrite', (s) => { ['activities', 'tours', 'cycling-files', 'cycling-profile', 'cycling-photo', 'cycling-records'].forEach((key) => s.delete(key)); });
+// Aus Garmin-Dateien Gelesenes. Lässt sich aus den Dateien neu einlesen und gehört deshalb nicht in die Sicherung.
+export const loadGarmin = () => extra('readonly', (s) => s.get('garmin'));
+export const saveGarmin = (value) => extra('readwrite', (s) => (value ? s.put(value, 'garmin') : s.delete('garmin')));
+export const clearCycling = () => extra('readwrite', (s) => { ['activities', 'tours', 'cycling-files', 'cycling-profile', 'cycling-photo', 'cycling-records', 'garmin'].forEach((key) => s.delete(key)); });
 
 export async function save(data) {
   const copy = structuredClone(data); // Stand zum Zeitpunkt des Aufrufs

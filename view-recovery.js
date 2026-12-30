@@ -63,7 +63,7 @@ function general({ general: g }) {
   return card({ title: 'Allgemeine Erholung', icon: 'heart', at: [988, 84, 427, 472], head }, h('p', { class: 'value' }, h('span', {}, g.score === null ? '–' : Math.round(g.score)), ' von 100, 80 ist dein üblicher Zustand'),
     g.reason && h('p', {}, g.reason),
     h('ul', { class: 'parts' }, g.parts.map((p) => { const bar = h('i', { 'aria-hidden': 'true' }); bar.style.setProperty('--w', `${Math.max(2, p.points)}%`);
-      return h('li', {}, h('span', { class: 'row' }, h('span', {}, p.name), h('span', { class: 'strong' }, `${number(p.value)} ${p.unit}`)), bar, h('span', { class: 'muted small' }, p.base === null || p.key === 'score' ? 'Wert von Coros' : p.key === 'load' ? '100 % ist deine übliche Woche' : `dein Mittel ${number(p.base)} ${p.unit}`)); })),
+      return h('li', {}, h('span', { class: 'row' }, h('span', {}, p.name), h('span', { class: 'strong' }, `${number(p.value)} ${p.unit}`)), bar, h('span', { class: 'muted small' }, p.base === null || p.key === 'score' ? 'Wert der Uhr' : p.key === 'load' ? '100 % ist deine übliche Woche' : `dein Mittel ${number(p.base)} ${p.unit}`)); })),
     g.missing.length > 0 && h('p', { class: 'notice' }, `Fehlt heute: ${g.missing.join(', ')}. Diese Werte zählen nicht mit.`));
 }
 

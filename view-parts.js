@@ -48,7 +48,7 @@ export function vitals(a, keys = ['hrv', 'rhr', 'sleep']) {
     if (known && past.length >= 14) rangeBar(bar, value, { mean, sd });
     const digits = DIGITS[key] ?? 0, extra = key === 'sleep' && Number.isFinite(today.score) ? `, Schlafwert ${today.score}` : '';
     return h('div', { class: 'vital' }, h('p', { class: 'row' }, h('span', {}, name), h('span', { class: 'value' }, h('span', {}, known ? number(value, digits) : '–'), ` ${unit}`)), bar,
-      h('p', { class: 'range' }, !known ? 'Für heute noch kein Wert von Coros' : past.length < 14 ? `Dein Normalbereich ab 14 Tagen, bisher ${past.length}` : `Üblich ${number(mean - sd, digits)} bis ${number(mean + sd, digits)}${extra}`));
+      h('p', { class: 'range' }, !known ? 'Für heute noch kein Wert' : past.length < 14 ? `Dein Normalbereich ab 14 Tagen, bisher ${past.length}` : `Üblich ${number(mean - sd, digits)} bis ${number(mean + sd, digits)}${extra}`));
   }));
 }
 

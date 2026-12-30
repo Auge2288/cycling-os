@@ -8,7 +8,7 @@ import { monthReview, monthCount } from './month.js';
 import { facts } from './view-parts.js';
 
 let kind = 'total', span = 12, back = 0;
-const UNIT = { total: ' % deiner üblichen Woche', muscular: ' Sätze', physio: ' Belastung nach Coros', endurance: ' Belastung nach Coros' };
+const UNIT = { total: ' % deiner üblichen Woche', muscular: ' Sätze', physio: ' Trainingsbelastung', endurance: ' Trainingsbelastung' };
 const EXPLAIN = {
   total: 'Verbindet Kraft (60 %) und Ausdauer (40 %). 100 ist deine übliche Woche.', muscular: 'Zählende Sätze aus dem Krafttraining. Sagt am meisten über Muskelaufbau und Ermüdung.',
   physio: 'Trainingsbelastung von Coros für alle Einheiten. Beruht vor allem auf dem Puls und unterschätzt Krafttraining.', endurance: 'Trainingsbelastung von Coros für Rad, Gehen und andere Ausdauer.',
@@ -25,12 +25,12 @@ const whole = (unit = '') => [(v) => `${number(v, 0)}${unit}`, (v) => minus(v)],
 const REVIEW = [
   ['Kraft', [['Einheiten', 'strength', ...whole()], ['Zählende Sätze', 'sets', ...whole()]]],
   ['Rad', [['Touren', 'rides', ...whole()], ['Strecke', 'km', ...whole(' km')], ['Fahrzeit', 'moving', (v) => `${hours(v)} h`, (v) => (Math.abs(v) < 30 ? '±0' : `${v > 0 ? '+' : '−'}${hours(Math.abs(v))}`)], ['Höhenmeter', 'climb', ...whole(' m')]]],
-  ['Gesamt', [['Belastung nach Coros', 'load', ...whole()]]],
+  ['Gesamt', [['Trainingsbelastung', 'load', ...whole()]]],
   ['Erholung im Schnitt', [['Schlaf', 'sleep', ...tenth(' h')], ['HRV', 'hrv', ...whole(' ms')], ['Ruhepuls', 'rhr', ...whole(' bpm')]]],
   ['Körper', [['Gewicht', 'kg', ...tenth(' kg')]]],
 ];
 function month(a, ctx) {
-  const tours = ctx.rides(), data = { list: a.list.filter((e) => e.at <= a.now), tours, days: ctx.data.days, weights: ctx.data.weights ?? [] }, count = monthCount(data.list, tours, a.now);
+  const tours = ctx.rides(), data = { list: a.list.filter((e) => e.at <= a.now), tours, days: ctx.joined().data.days, weights: ctx.data.weights ?? [] }, count = monthCount(data.list, tours, a.now);
   const box = card({ title: 'Monatsrückblick', icon: 'calendar', at: [1030, 549, 385, 506] }), body = box.lastChild;
   const draw = () => {
     back = Math.min(back, count - 1);
@@ -57,7 +57,7 @@ function week({ load: l }) {
     return h('div', { class: 'kind' }, h('p', { class: 'row' }, h('span', { class: 'strong' }, name), h('span', {}, value === null ? 'noch kein Vergleich' : `${number(value, 0)}${k === 'total' ? ' %' : k === 'muscular' ? ' Sätze' : ''}`)), box);
   });
   const t = l.today;
-  return card({ title: 'Letzte 7 Tage', icon: 'bars', at: [100, 84, 430, 450] }, h('p', { class: 'muted small' }, `Heute: ${number(t.muscular, 0)} Sätze, Belastung ${number(t.physio, 0)} nach Coros. Heller Rahmen: empfohlener Bereich.`), ...rows,
+  return card({ title: 'Letzte 7 Tage', icon: 'bars', at: [100, 84, 430, 450] }, h('p', { class: 'muted small' }, `Heute: ${number(t.muscular, 0)} Sätze, Trainingsbelastung ${number(t.physio, 0)}. Heller Rahmen: empfohlener Bereich.`), ...rows,
     (l.missing > 0 || l.estimated > 0) && h('p', { class: 'notice' }, [l.missing > 0 && `${l.missing} ${l.missing === 1 ? 'Einheit' : 'Einheiten'} ohne Belastungswert`, l.estimated > 0 && `${l.estimated} aus dem Puls geschätzt`].filter(Boolean).join(', ') + '.'));
 }
 

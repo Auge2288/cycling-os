@@ -36,7 +36,7 @@ export function segmented(label, options, value, onChange) {
 
 export function openDialog(title, build) {
   const dialog = h('dialog', { 'aria-label': title });
-  const close = () => dialog.close();
+  const close = () => { dialog.close(); dialog.remove(); }; // sofort weg, sonst hält refresh() ihn noch für offen
   dialog.append(h('div', { class: 'dialog-head' }, h('h2', {}, title),
     h('button', { type: 'button', class: 'quiet', onclick: close }, 'Abbrechen')), ...[build(close)].flat());
   dialog.addEventListener('close', () => dialog.remove());
