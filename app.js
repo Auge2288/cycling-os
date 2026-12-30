@@ -83,7 +83,7 @@ function header(area) {
   const hello = hour < 5 ? 'Gute Nacht' : hour < 11 ? 'Guten Morgen' : hour < 18 ? 'Guten Tag' : 'Guten Abend';
   const signet = h('div', { class: 'signet' });
   signet.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="#1c0d03" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.5" cy="16" r="3.5"/><circle cx="18.5" cy="16" r="3.5"/><path d="M5.5 16l4-8h6l3 8M9.5 8l4 8H5.5M13.5 16l2-8M8 8h3"/></svg>';
-  $('top').replaceChildren(h('div', { class: 'brand' }, signet, h('div', {}, h('b', {}, 'Cycling OS'), h('small', {}, 'STRENGTH & RECOVERY'))),
+  $('top').replaceChildren(h('div', { class: 'brand' }, signet, h('div', {}, h('b', {}, 'Torq'), h('small', {}, 'STRENGTH & RECOVERY'))),
     h('div', { class: 'greet' }, h('p', { class: 'hello' }, `${hello}${rider.name ? `, ${rider.name}` : ''}`), h('p', {}, longDate(t)), demo && h('span', { class: 'demo-flag' }, 'BEISPIELDATEN')),
     h('a', { class: 'rider', href: '#more', 'aria-label': 'Mehr: Coros, Profil und Einstellungen' }, h('i', {}, name[0].toUpperCase()), h('span', {}, h('b', {}, name), h('small', {}, 'Coros und Einstellungen'))),
     TITLE[area] ? h('h1', { class: 'title' }, TITLE[area]) : '');
