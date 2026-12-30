@@ -123,5 +123,13 @@ try {
 
 const local = ['localhost', '127.0.0.1'].includes(location.hostname);
 if ('serviceWorker' in navigator && (!local || new URLSearchParams(location.search).has('sw'))) {
-  navigator.serviceWorker.register('sw.js').catch(() => {});
+  const worker = navigator.serviceWorker, had = Boolean(worker.controller);
+  let fresh = false;
+  worker.register('sw.js').then((registration) => {
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) registration.waiting?.postMessage('update');
+      else if (fresh && !busy()) location.reload();
+    });
+  }).catch(() => {});
+  worker.addEventListener('controllerchange', () => { fresh = had; });
 }
