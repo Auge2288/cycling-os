@@ -82,7 +82,7 @@ function header(area) {
   const t = Date.now(), hour = new Date(t).getHours(), rider = cycling.profile(), name = rider.name || 'Fahrer';
   const hello = hour < 5 ? 'Gute Nacht' : hour < 11 ? 'Guten Morgen' : hour < 18 ? 'Guten Tag' : 'Guten Abend';
   const signet = h('div', { class: 'signet' });
-  signet.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="#1c0d03" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.5" cy="16" r="3.5"/><circle cx="18.5" cy="16" r="3.5"/><path d="M5.5 16l4-8h6l3 8M9.5 8l4 8H5.5M13.5 16l2-8M8 8h3"/></svg>';
+  signet.innerHTML = '<svg viewBox="0 0 24 24" fill="#1c0d03" aria-hidden="true"><rect x="2" y="6.200" width="20" height="3.600" rx=".8"/><rect x="3.200" y="2.800" width="3.500" height="10.400" rx="1.200"/><rect x="17.300" y="2.800" width="3.500" height="10.400" rx="1.200"/><rect x="9.900" y="7" width="4.200" height="15" rx="1.300"/></svg>';
   $('top').replaceChildren(h('div', { class: 'brand' }, signet, h('div', {}, h('b', {}, 'Torq'), h('small', {}, 'STRENGTH & RECOVERY'))),
     h('div', { class: 'greet' }, h('p', { class: 'hello' }, `${hello}${rider.name ? `, ${rider.name}` : ''}`), h('p', {}, longDate(t)), demo && h('span', { class: 'demo-flag' }, 'BEISPIELDATEN')),
     h('a', { class: 'rider', href: '#more', 'aria-label': 'Mehr: Coros, Profil und Einstellungen' }, h('i', {}, name[0].toUpperCase()), h('span', {}, h('b', {}, name), h('small', {}, 'Coros und Einstellungen'))),
