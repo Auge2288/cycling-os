@@ -18,6 +18,14 @@ export async function fetchRecords(ask, save) {
   if (records) await save(records);
 }
 
+// Das Gewicht ist ebenfalls ein Zusatz: Ohne lesbaren Wert bleibt der bisherige Verlauf.
+export async function fetchWeight(ask, save) {
+  let text = '';
+  try { text = await ask('queryUserInfo', {}); } catch (e) { if (fatal(e)) throw e; }
+  const kg = read.readWeight(text);
+  if (kg !== null) await save(kg);
+}
+
 export async function collect({ store, ask, save, now, show, stopped, months, onMonth = () => {} }) {
   // Mehr als 100 Treffer liefert eine Abfrage nicht zuverlässig, deshalb den Zeitraum halbieren.
   const between = async (from, to) => {

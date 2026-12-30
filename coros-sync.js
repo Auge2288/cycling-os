@@ -1,7 +1,7 @@
 // Hält die App mit Coros aktuell: Gesundheitswerte und alle Aktivitäten. Jeder Teil wird einzeln geholt und sofort gespeichert.
 import * as coros from './coros.js';
 import * as read from './coros-data.js';
-import { collect, fetchRecords } from './coros-import.js';
+import { collect, fetchRecords, fetchWeight } from './coros-import.js';
 import { dayKey } from './model.js';
 import { dayName } from './dom.js';
 import { saveActivities, saveRecords, saveTours } from './store.js';
@@ -61,6 +61,8 @@ export async function sync(ctx, force = false) {
     const failed = await health(ctx, ask, activities.health ? HEALTH_UPDATE : HEALTH_DAYS);
     if (stopped()) return;
     if (!failed.size) activities.health = true;
+    await fetchWeight(ask, async (kg) => { if (!stopped() && read.noteWeight(data, kg, dayKey(Date.now()))) ctx.commit(); });
+    if (stopped()) return;
     await fetchRecords(ask, async (records) => { if (!stopped()) await saveRecords(records); });
     if (stopped()) return;
     ctx.refresh();

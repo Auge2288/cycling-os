@@ -424,6 +424,12 @@ window.CyclingOS = (() => {
     const twenty = points.find((p) => p.secs === 1200);
     return { points, ftp: twenty ? { watts: Math.round(twenty.watts * 0.95), at: twenty.at } : null };
   }
+  // Watt pro Kilo mit dem Gewicht vom Tag. Vor dem ersten Eintrag gilt der älteste bekannte Wert, dann ist es nur ungefähr.
+  function perKilo(watts, at, weights) {
+    if (!weights?.length) return null;
+    const known = weights.filter((w) => new Date(`${w.day}T00:00`).getTime() <= at).at(-1), { kg } = known ?? weights[0];
+    return { value: watts / kg, kg, approx: !known };
+  }
   function bests(tours, ftp, records, now) {
     const list = [], top = (id, own, get) => { const best = own.reduce((a, t) => (get(t) > (a ? get(a) : 0) ? t : a), null); if (best) list.push({ id, value: get(best), at: best.at, tour: best }); };
     const watts = tours.filter((t) => t.watts), long = watts.filter((t) => seconds(t) >= LONG);
@@ -472,5 +478,5 @@ window.CyclingOS = (() => {
   }
   const demoRecords = (now) => ({ power: [[60, 520, 40], [300, 335, 75], [600, 300, 20], [1200, 270, 51], [1800, 256, 51], [3600, 238, 96]].map(([secs, watts, days]) => ({ secs, watts, at: shift(now, -days) })), fast: [{ km: 20, secs: 2050, at: shift(now, -12) }, { km: 50, secs: 5700, at: shift(now, -82) }] });
 
-  return { powerOf, power, curve, bests, demoRecords, DAY, HOUR, sum, mean, midnight, shift, toNumber, toSeconds, toDate, isRide, parseCsv, parseJson, parseGpx, parseFit, dedupe, check, seconds, load, effort, course, formScore, pulse, riegel, ghost, ZONES, zones, suggest, demoTours };
+  return { powerOf, power, curve, perKilo, bests, demoRecords, DAY, HOUR, sum, mean, midnight, shift, toNumber, toSeconds, toDate, isRide, parseCsv, parseJson, parseGpx, parseFit, dedupe, check, seconds, load, effort, course, formScore, pulse, riegel, ghost, ZONES, zones, suggest, demoTours };
 })();

@@ -592,6 +592,12 @@ window.CyclingOS = (() => {
     const twenty = points.find((p) => p.secs === 1200);
     return { points, ftp: twenty ? { watts: Math.round(twenty.watts * 0.95), at: twenty.at } : null };
   }
+  // Watt pro Kilo mit dem Gewicht vom Tag. Vor dem ersten Eintrag gilt der älteste bekannte Wert, dann ist es nur ungefähr.
+  function perKilo(watts, at, weights) {
+    if (!weights?.length) return null;
+    const known = weights.filter((w) => new Date(`${w.day}T00:00`).getTime() <= at).at(-1), { kg } = known ?? weights[0];
+    return { value: watts / kg, kg, approx: !known };
+  }
   function bests(tours, ftp, records, now) {
     const list = [], top = (id, own, get) => { const best = own.reduce((a, t) => (get(t) > (a ? get(a) : 0) ? t : a), null); if (best) list.push({ id, value: get(best), at: best.at, tour: best }); };
     const watts = tours.filter((t) => t.watts), long = watts.filter((t) => seconds(t) >= LONG);
@@ -640,13 +646,13 @@ window.CyclingOS = (() => {
   }
   const demoRecords = (now) => ({ power: [[60, 520, 40], [300, 335, 75], [600, 300, 20], [1200, 270, 51], [1800, 256, 51], [3600, 238, 96]].map(([secs, watts, days]) => ({ secs, watts, at: shift(now, -days) })), fast: [{ km: 20, secs: 2050, at: shift(now, -12) }, { km: 50, secs: 5700, at: shift(now, -82) }] });
 
-  return { powerOf, power, curve, bests, demoRecords, DAY, HOUR, sum, mean, midnight, shift, toNumber, toSeconds, toDate, isRide, parseCsv, parseJson, parseGpx, parseFit, dedupe, check, seconds, load, effort, course, formScore, pulse, riegel, ghost, ZONES, zones, suggest, demoTours };
+  return { powerOf, power, curve, perKilo, bests, demoRecords, DAY, HOUR, sum, mean, midnight, shift, toNumber, toSeconds, toDate, isRide, parseCsv, parseJson, parseGpx, parseFit, dedupe, check, seconds, load, effort, course, formScore, pulse, riegel, ghost, ZONES, zones, suggest, demoTours };
 })();
 </script>
 <script>
 // Darstellung der Radtouren. Eigenständig (cycling.html) zeichnet sie die ganze Seite.
 // In der App (embedded) füllt sie nur Platzhalter: <div data-rad="Karte" data-at="x,y,b,h">, dazu "hero" und "pills".
-window.CyclingOS.mount = async ({ embedded = false } = {}) => {
+window.CyclingOS.mount = async ({ embedded = false, weights = () => [] } = {}) => {
   const os = window.CyclingOS, { DAY, sum, mean } = os, $ = (s, root = document) => root.querySelector(s);
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const C = { easy: '#9fb3c8', normal: '#fff1dc', hard: '#f5b93a', high: '#ff7a36' }, AMBER = '#f5b93a', ORANGE = '#f26a2e';
@@ -703,6 +709,8 @@ window.CyclingOS.mount = async ({ embedded = false } = {}) => {
   }
   function weekStart(offset, from = state.now) { const d = new Date(os.midnight(from)); d.setDate(d.getDate() - (d.getDay() + 6) % 7 + offset * 7); return d.getTime(); }
   const inWeek = (offset) => D.tours.filter((t) => t.at >= weekStart(offset) && t.at < weekStart(offset + 1));
+  const duration = (s) => (s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(Math.round(s % 60)).padStart(2, '0')}` : ms(s));
+  const BEST = { watts: ['Höchste Ø Leistung', (v) => `${f(v)} W`], np: ['Höchste Normalized Power', (v) => `${f(v)} W`], kj: ['Meiste Arbeit', (v) => `${f(v)} kJ`], load: ['Höchste Belastung', (v) => f(v)], fast20: ['Schnellste 20\u00a0km', (v) => duration(v)], fast50: ['Schnellste 50\u00a0km', (v) => duration(v)], long: ['Längste Tour', (v) => `${f(v, 1)} km`], climb: ['Meiste Höhenmeter', (v) => `${f(v)} m`], week: ['Stärkste Woche', (v) => `${f(v)} km`] };
   const color = (t) => (D.pulse?.high.has(t.id) ? C.high : C[os.effort(t, state.profile) ?? 'normal']);
   const facts = (t, extra = []) => [['Distanz', t.km && `${f(t.km, 1)} km`], ['Dauer', `${hm(os.seconds(t))} h`], ['Ø Tempo', t.kmh && `${f(t.kmh, 1)} km/h`], ['Ø Leistung', t.watts && `${f(t.watts)} W`], ['Ø Puls', t.hr && `${f(t.hr)} bpm`], ['Höhenmeter', t.climb != null && `${f(t.climb)} m`], ...extra].filter(([, v]) => v);
   const factList = (list) => `<dl>${list.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
@@ -759,16 +767,16 @@ window.CyclingOS.mount = async ({ embedded = false } = {}) => {
         <p style="font-weight:600">${ahead ? 'Fortschritt' : 'Rückgang'} gegenüber dem Vorjahr</p><p class="why">Grobe Schätzung aus je drei schnellen Touren in 8 Wochen, umgerechnet nach Riegel. Strecke, Wind und Höhenprofil verändern das Ergebnis.</p></div></div>`;
     } },
     curve: { title: 'Leistungskurve', icon: 'form', head: () => 'Bestwerte', body(w, h) {
-      const { points, ftp } = D.curve, name = (s) => `${f(s / 60)} min`;
+      const { points, ftp } = D.curve, name = (s) => `${f(s / 60)} min`, scale = weights(), kilo = (watts, at) => { const k = os.perKilo(watts, at, scale); return k ? `${k.approx ? '<span class="u">ca.</span> ' : ''}${f(k.value, 2)}` : ''; };
       if (!points.length) return empty(embedded ? 'Coros hat noch keine Leistungsrekorde geliefert. Sie kommen mit dem nächsten Abruf, wenn du mit Leistungsmesser gefahren bist.' : 'Dafür braucht es Dateien mit Watt im Sekundentakt oder den Abruf von Coros in der App.');
-      const H = Math.max(120, h - 32 - points.length * 29 - 46), low = Math.min(...points.map((p) => p.watts), D.ftp ?? Infinity) * 0.85, high = Math.max(...points.map((p) => p.watts), D.ftp ?? 0) * 1.08, a = Math.log(points[0].secs), b = Math.log(points.at(-1).secs);
+      const H = Math.max(120, h - 32 - points.length * 29 - (scale.length ? 66 : 46)), low = Math.min(...points.map((p) => p.watts), D.ftp ?? Infinity) * 0.85, high = Math.max(...points.map((p) => p.watts), D.ftp ?? 0) * 1.08, a = Math.log(points[0].secs), b = Math.log(points.at(-1).secs);
       const x = (s) => (b > a ? 20 + (Math.log(s) - a) / (b - a) * (w - 40) : w / 2), y = (v) => H - 20 - (v - low) / (high - low) * (H - 34), line = smooth(points.map((p) => [x(p.secs), y(p.watts)]));
       return `<svg width="${w}" height="${H}" role="img" aria-label="Beste Leistung über ${points.map((p) => `${name(p.secs)}: ${f(p.watts)} Watt`).join(', ')}"><defs><linearGradient id="fall" x2="0" y2="1"><stop stop-color="${ORANGE}" stop-opacity=".34"/><stop offset="1" stop-color="${ORANGE}" stop-opacity="0"/></linearGradient></defs>
         ${points.length > 1 ? `<path d="${line}L${x(points.at(-1).secs)} ${H - 18}L${x(points[0].secs)} ${H - 18}Z" fill="url(#fall)"/><path d="${line}" fill="none" stroke="${AMBER}" stroke-width="2.500" stroke-linecap="round" style="filter:drop-shadow(0 0 6px ${AMBER})"/>` : ''}
         ${D.ftp ? `<path d="M0 ${y(D.ftp)}H${w}" stroke="#fff1dc" stroke-dasharray="3 5" opacity=".6"/><text class="tick" x="0" y="${y(D.ftp) + 14}">FTP</text>` : ''}
         ${points.map((p) => `<circle cx="${x(p.secs)}" cy="${y(p.watts)}" r="4" fill="#fff1dc"/><text class="tick" x="${x(p.secs)}" y="${H - 3}" text-anchor="middle">${f(p.secs / 60)}</text>`).join('')}</svg>
-        <table class="tight"><thead><tr><th>Dauer</th><th>Watt</th><th>% der FTP</th><th>Datum</th></tr></thead><tbody>${points.map((p) => `<tr><td>${name(p.secs)}</td><td><b>${f(p.watts)}</b></td><td>${D.ftp ? f(p.watts / D.ftp * 100) : '–'}</td><td>${full(p.at)}</td></tr>`).join('')}</tbody></table>
-        <p class="why" style="margin-top:8px">${ftp ? `FTP aus 20 Minuten: ${f(ftp.watts)} W, vom ${full(ftp.at)}. Eine Faustregel, die App übernimmt sie nicht.` : ''}${D.ftp ? '' : ' Deine FTP trägst du im Fahrerprofil ein.'}</p>`;
+        <table class="tight"><thead><tr><th>Dauer</th><th>Watt</th>${scale.length ? '<th>W/kg</th>' : ''}<th>% FTP</th><th>Datum</th></tr></thead><tbody>${points.map((p) => `<tr><td>${name(p.secs)}</td><td><b>${f(p.watts)}</b></td>${scale.length ? `<td>${kilo(p.watts, p.at)}</td>` : ''}<td>${D.ftp ? f(p.watts / D.ftp * 100) : '–'}</td><td>${full(p.at)}</td></tr>`).join('')}</tbody></table>
+        <p class="why" style="margin-top:8px">${ftp ? `FTP aus 20 Minuten: ${f(ftp.watts)} W, vom ${full(ftp.at)}. Eine Faustregel, die App übernimmt sie nicht.` : ''}${D.ftp ? '' : ' Deine FTP trägst du im Fahrerprofil ein.'}</p>${scale.length && (D.ftp || ftp) ? `<p class="why" style="margin-top:4px"><b>${D.ftp ? 'Deine FTP pro Kilo' : 'Geschätzt aus der Faustregel'}: ${f((D.ftp ?? ftp.watts) / scale.at(-1).kg, 2)} W/kg</b> bei ${f(scale.at(-1).kg, 1)} kg</p>` : ''}`;
     } },
     watts: { title: 'Leistungswerte', icon: 'zone', head: () => '90 Tage, davor 90', body(w, h) {
       const p = D.power; if (!p) return empty('Deine Touren enthalten keine Leistungswerte. Dafür brauchst du einen Leistungsmesser.');
@@ -779,9 +787,7 @@ window.CyclingOS.mount = async ({ embedded = false } = {}) => {
         ${D.ftp ? '' : '<p class="why" style="margin-top:6px">Für die Intensität fehlt deine FTP im Fahrerprofil.</p>'}`;
     } },
     bests: { title: 'Bestwerte', icon: 'shield', head: () => (D.tours.length ? `seit ${full(D.tours[0].at)}` : ''), body() {
-      const TEXT = { watts: ['Höchste Ø Leistung', (v) => `${f(v)} W`], np: ['Höchste Normalized Power', (v) => `${f(v)} W`], kj: ['Meiste Arbeit', (v) => `${f(v)} kJ`], load: ['Höchste Belastung', (v) => f(v)], fast20: ['Schnellste 20\u00a0km', (v) => time(v)], fast50: ['Schnellste 50\u00a0km', (v) => time(v)], long: ['Längste Tour', (v) => `${f(v, 1)} km`], climb: ['Meiste Höhenmeter', (v) => `${f(v)} m`], week: ['Stärkste Woche', (v) => `${f(v)} km`] };
-      const time = (s) => (s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(Math.round(s % 60)).padStart(2, '0')}` : ms(s));
-      const part = (title, ids) => { const own = ids.map((id) => D.bests.find((x) => x.id === id)).filter(Boolean); return own.length ? `<tr><th colspan="3" scope="colgroup">${title}</th></tr>${own.map((x) => `<tr><td>${TEXT[x.id][0]}${x.id === 'np' ? ` <span class="u">bei Ø\u00a0${f(x.tour.watts)}\u00a0W</span>` : ''}${x.fresh ? ' <span class="new">neu</span>' : ''}</td><td><b>${TEXT[x.id][1](x.value)}</b></td><td>${x.id === 'week' ? 'ab ' : ''}${full(x.at)}</td></tr>`).join('')}` : ''; };
+      const part = (title, ids) => { const own = ids.map((id) => D.bests.find((x) => x.id === id)).filter(Boolean); return own.length ? `<tr><th colspan="3" scope="colgroup">${title}</th></tr>${own.map((x) => `<tr><td>${BEST[x.id][0]}${x.id === 'np' ? ` <span class="u">bei Ø\u00a0${f(x.tour.watts)}\u00a0W</span>` : ''}${x.fresh ? ' <span class="new">neu</span>' : ''}</td><td><b>${BEST[x.id][1](x.value)}</b></td><td>${x.id === 'week' ? 'ab ' : ''}${full(x.at)}</td></tr>`).join('')}` : ''; };
       if (!D.bests.length) return empty('Noch keine Touren mit Distanz oder Leistung.');
       return `<div class="scroll" tabindex="0"><table class="tight">${part('Leistung, Touren ab 20 Minuten', ['watts', 'np'])}${part('Arbeit und Belastung', ['kj', 'load'])}${part('Strecke', ['fast20', 'fast50', 'long', 'climb', 'week'])}</table></div>`;
     } },
@@ -1095,6 +1101,9 @@ window.CyclingOS.mount = async ({ embedded = false } = {}) => {
     slots(view) { state.view = view; return `${view === 'overview' ? '<div data-rad="hero"></div>' : ''}<div data-rad="pills"></div>${LAYOUT[view]().map(([id, ...at]) => `<div data-rad="${id}" data-at="${at}"></div>`).join('')}`; },
     async reload() { await loadAll(); compute(); showPhoto(); fill(); dispatchEvent(new Event('rider')); },
     profile: () => state.profile,
+    tours: () => D.tours,
+    // Bestwerte, die heute gelten, mit Namen und Datum
+    records: () => [...D.curve.points.map((p) => ({ name: `Beste ${f(p.secs / 60)} min`, text: `${f(p.watts)} W`, at: p.at })), ...D.bests.filter((x) => x.id !== 'week').map((x) => ({ name: BEST[x.id][0], text: BEST[x.id][1](x.value), at: x.at }))],
   };
 };
 if (!new URLSearchParams(location.search).has('core')) CyclingOS.mount();

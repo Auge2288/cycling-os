@@ -68,6 +68,19 @@ export const readDetails = (text) => known({
 });
 
 // Persönliche Rekorde beim Radfahren. Aktivitätsnummern werden nicht übernommen. null heißt: nichts Lesbares.
+// Aus dem Profil nur das Gewicht. Alles andere darin braucht die App nicht und behält sie nicht.
+export function readWeight(text) {
+  const kg = Math.round(Number(text.match(/^Weight: ([\d.]+) ?kg\s*$/m)?.[1]) * 10) / 10;
+  return kg >= 30 && kg <= 250 ? kg : null;
+}
+// Coros nennt nur den heutigen Stand. Ein Eintrag entsteht deshalb nur, wenn er sich ändert. Liefert true bei einer Änderung.
+export function noteWeight(data, kg, day) {
+  if (data.weights?.at(-1)?.kg === kg) return false;
+  const past = (data.weights ?? []).filter((w) => w.day !== day);
+  data.weights = past.at(-1)?.kg === kg ? past : [...past, { day, kg }];
+  return true;
+}
+
 export function readRecords(text) {
   const dated = (pattern, make) => [...text.matchAll(pattern)].map((m) => ({ ...make(m), at: new Date(`${m.at(-1)}T12:00`).getTime() }));
   const num = (v) => Number(v.replaceAll(',', '')), D = '[^\\n(]*\\((\\d{4}-\\d\\d-\\d\\d)', line = (body) => new RegExp(`^${body}${D}`, 'gm');

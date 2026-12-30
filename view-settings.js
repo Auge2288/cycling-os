@@ -1,5 +1,5 @@
 import * as model from './model.js';
-import { emptyData, parseBackup, toBackup, clearCycling } from './store.js';
+import { emptyData, mergeWeights, parseBackup, toBackup, clearCycling } from './store.js';
 import { kindOf } from './activities.js';
 import { card, rad, h, number, confirmDialog, dayName } from './dom.js';
 import * as coros from './coros-sync.js';
@@ -52,6 +52,8 @@ const METHOD = [
   ['Was Coros nicht liefert', 'Wie nah du am Muskelversagen warst, deinen Muskelkater und deine FTP. Die App rechnet jeden Satz mit 1 bis 2 sauberen Wiederholungen in Reserve. Die FTP trägst du im Fahrerprofil ein.'],
   ['Allgemeine Erholung', 'HRV 35 %, Ruhepuls 20 %, Schlafdauer 20 %, Schlafwert 10 %, Belastung 10 %, Stress 5 %, jeweils gegen deine letzten 28 Tage. Fehlende Werte zählen nicht mit.'],
   ['Belastung', 'Kraft in Sätzen, Ausdauer in Trainingsbelastung von Coros. Beide werden mit deiner üblichen Woche verglichen und dann 60 zu 40 verbunden, nie über Minuten.'],
+  ['Gewicht und Watt pro Kilo', 'Coros nennt nur dein heutiges Gewicht. Torq merkt sich jede Änderung mit dem Tag, an dem sie ankommt. Watt pro Kilo nimmt das Gewicht vom Tag des Rekords, davor den ältesten bekannten Wert mit „ca.“. Auf Erholung und Empfehlung wirkt das Gewicht nicht.'],
+  ['Monatsrückblick', 'Der laufende Monat wird mit denselben Tagen des Vormonats verglichen, fertige Monate ganz. Schnitte brauchen mindestens 7 Tageswerte.'],
   ['Trainingsbereitschaft', '60 % Muskeln und 40 % allgemeine Erholung, weil Krafttraining Vorrang hat.'],
 ];
 const BASIS = [
@@ -70,7 +72,7 @@ export function render(root, ctx) {
     message.textContent = '';
     try {
       const data = parseBackup(await file.text());
-      confirmDialog('Sicherung einlesen?', `Tageswerte: ${data.days.length}, Handeinträge: ${data.workouts.length + data.rides.length}. Deine jetzigen Tageswerte und Einträge werden ersetzt, Aktivitäten von Coros bleiben.`, 'Daten ersetzen', () => { ctx.data = data; ctx.commit(true); });
+      confirmDialog('Sicherung einlesen?', `Tageswerte: ${data.days.length}, Handeinträge: ${data.workouts.length + data.rides.length}. Deine jetzigen Tageswerte und Einträge werden ersetzt, Aktivitäten von Coros bleiben.`, 'Daten ersetzen', () => { ctx.data = { ...data, weights: mergeWeights(ctx.data.weights, data.weights) }; ctx.commit(true); });
     } catch (e) { message.textContent = e.message; }
   } });
   root.replaceChildren(corosSection(ctx), rad('profile', [545, 84, 428, 390]),
@@ -79,9 +81,9 @@ export function render(root, ctx) {
       facts(Object.entries(model.MUSCLES).map(([id, m]) => [m.name, `${number(m.halfLife * factors[id])} h${factors[id] !== 1 ? ` (Start ${m.halfLife} h)` : ''}`])),
       h('button', { type: 'button', class: 'wide', onclick: () => confirmDialog('Gelerntes zurücksetzen?', 'Alle Erholungszeiten beginnen wieder beim Startwert. Trainings bleiben erhalten.', 'Zurücksetzen', () => { ctx.data.learningSince = Date.now(); ctx.commit(true); }) }, 'Gelerntes zurücksetzen'),
       h('p', { class: 'muted note' }, 'Anatomie-Modell: BodyParts3D, © The Database Center for Life Science, Lizenz CC BY-SA 2.1 JP. Vereinfacht, teilweise ausgeblendet und neu eingefärbt.')),
-    card({ title: 'Sicherung', icon: 'save', at: [545, 489, 428, 290] }, h('p', { class: 'muted' }, 'Enthält Tageswerte, Muskelkater und frühere Handeinträge. Aktivitäten holst du jederzeit neu von Coros.'),
+    card({ title: 'Sicherung', icon: 'save', at: [545, 489, 428, 290] }, h('p', { class: 'muted' }, 'Enthält Tageswerte, Gewicht, Muskelkater und frühere Handeinträge. Aktivitäten holst du jederzeit neu von Coros.'),
       h('button', { type: 'button', class: 'primary wide', onclick: () => share(ctx.data) }, 'Sicherung speichern'), h('button', { type: 'button', class: 'wide', onclick: () => input.click() }, 'Sicherung einlesen'), input, message),
     card({ title: 'Hintergrundfoto und Reserve-Import', icon: 'bike', at: [545, 794, 428, 261] }, h('p', { class: 'muted' }, 'Das Foto liegt hinter der App und bleibt auf diesem Gerät. Radtouren aus Dateien brauchst du nur, wenn Coros ausfällt.'), rad('pills')),
     card({ title: 'Alle Daten löschen', icon: 'bin', at: [100, 739, 430, 316] }, h('p', { class: 'muted' }, 'Löscht nur die Kopie auf diesem Gerät, bei Coros bleibt alles erhalten.'),
-      h('button', { type: 'button', class: 'danger wide', onclick: () => confirmDialog('Alle Daten löschen?', 'Aktivitäten, Tageswerte, Muskelkater, frühere Einträge, Fahrerprofil, Rekorde und Foto werden auf diesem Gerät endgültig gelöscht. Die Verbindung zu Coros wird getrennt.', 'Endgültig löschen', () => { coros.disconnect(); ctx.data = emptyData(); ctx.activities = { list: [], tours: [], done: {}, complete: false }; ctx.commit(true); clearCycling().then(ctx.reloadRides); }) }, 'Alles löschen')));
+      h('button', { type: 'button', class: 'danger wide', onclick: () => confirmDialog('Alle Daten löschen?', 'Aktivitäten, Tageswerte, Gewicht, Muskelkater, frühere Einträge, Fahrerprofil, Rekorde und Foto werden auf diesem Gerät endgültig gelöscht. Die Verbindung zu Coros wird getrennt.', 'Endgültig löschen', () => { coros.disconnect(); ctx.data = emptyData(); ctx.activities = { list: [], tours: [], done: {}, complete: false }; ctx.commit(true); clearCycling().then(ctx.reloadRides); }) }, 'Alles löschen')));
 }

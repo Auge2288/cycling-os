@@ -52,6 +52,7 @@ export function confirmDialog(title, message, action, run) {
 }
 
 const ICONS = {
+  calendar: '<path d="M4 6h16v14H4zM4 10h16M8 3v5M16 3v5"/>',
   body: '<circle cx="12" cy="5" r="2.5"/><path d="M6 11c2-2 10-2 12 0M9 10.5V21M15 10.5V21M9 15h6"/>', lift: '<path d="M8 12h8M6 6v12M18 6v12M3 9v6M21 9v6"/>',
   heart: '<path d="M12 20C5 15 3 12 3 8.500A4.500 4.500 0 0112 6a4.500 4.500 0 019 2.500c0 3.500-2 6.500-9 11.500z"/>', chart: '<path d="M4 4v16h16M8 15l4-5 3 3 5-7"/>', bars: '<path d="M4 6h14M4 12h9M4 18h16"/>',
   bike: '<circle cx="5.5" cy="16" r="3.5"/><circle cx="18.5" cy="16" r="3.5"/><path d="M5.5 16l4-8h6l3 8M9.500 8l4 8H5.500M13.500 16l2-8M8 8h3"/>', list: '<path d="M9 6h11M9 12h11M9 18h11M4.500 6h.01M4.500 12h.01M4.500 18h.01"/>',

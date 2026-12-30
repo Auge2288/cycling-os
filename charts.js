@@ -40,8 +40,9 @@ export function rangeBar(container, value, { mean, sd }) {
 const shortDay = new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'numeric' });
 
 // Zeitverlauf mit antippbaren Punkten. band: { mean, sd } für den Normalbereich.
-export function lineChart(container, points, { label, band, onSelect }) {
-  const W = 326, H = 150, left = 32, right = W - 8, top = 12, bottom = 126;
+// steps: Zwischen zwei Punkten gilt der alte Wert weiter, deshalb Stufen statt einer schrägen Linie.
+export function lineChart(container, points, { label, band, steps = false, height = 150, digits = 0, onSelect }) {
+  const W = 326, H = height, left = 32, right = W - 8, top = 12, bottom = H - 24;
   const values = points.map((p) => p.value);
   if (band) values.push(band.mean - band.sd, band.mean + band.sd);
   let min = Math.min(...values), max = Math.max(...values);
@@ -54,11 +55,11 @@ export function lineChart(container, points, { label, band, onSelect }) {
   const dates = last === first ? [points[0]] : [points[0], points.at(-1)];
   container.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${label}">
     ${band ? `<rect class="normal" x="${left}" y="${y(band.mean + band.sd)}" width="${W - left}" height="${y(band.mean - band.sd) - y(band.mean + band.sd)}"/>` : ''}
-    ${ticks.map((v) => `<path class="grid" d="M${left} ${y(v)}H${W}"/><text class="tick" x="${left - 5}" y="${y(v) + 4}" text-anchor="end">${Math.round(v)}</text>`).join('')}
-    <path class="line" d="M${points.map((p) => `${x(p.at).toFixed(1)} ${y(p.value).toFixed(1)}`).join('L')}"/>
+    ${ticks.map((v) => `<path class="grid" d="M${left} ${y(v)}H${W}"/><text class="tick" x="${left - 5}" y="${y(v) + 4}" text-anchor="end">${v.toLocaleString('de-DE', { minimumFractionDigits: digits, maximumFractionDigits: digits })}</text>`).join('')}
+    <path class="line" d="M${points.map((p, i) => `${steps && i ? `${x(p.at).toFixed(1)} ${y(points[i - 1].value).toFixed(1)}L` : ''}${x(p.at).toFixed(1)} ${y(p.value).toFixed(1)}`).join('L')}"/>
     ${points.map((p) => `<circle class="point" cx="${x(p.at)}" cy="${y(p.value)}" r="2.5"/>`).join('')}
     <circle class="dot" r="5"/>
-    ${dates.map((p, i) => `<text class="tick" x="${dates.length === 1 ? x(p.at) : i ? W : left}" y="145" text-anchor="${dates.length === 1 ? 'middle' : i ? 'end' : 'start'}">${shortDay.format(p.at)}</text>`).join('')}</svg>`;
+    ${dates.map((p, i) => `<text class="tick" x="${dates.length === 1 ? x(p.at) : i ? W : left}" y="${H - 5}" text-anchor="${dates.length === 1 ? 'middle' : i ? 'end' : 'start'}">${shortDay.format(p.at)}</text>`).join('')}</svg>`;
   const svg = container.firstChild, dot = svg.querySelector('.dot');
   const select = (point) => { dot.setAttribute('cx', x(point.at)); dot.setAttribute('cy', y(point.value)); onSelect(point); };
   const pick = (e) => {

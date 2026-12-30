@@ -6,6 +6,7 @@ export const emptyData = () => ({
   version: VERSION, exercises: structuredClone(STARTER_EXERCISES),
   workouts: [], rides: [], days: [], soreness: [], learningSince: 0, active: null,
   ignoredRides: [], // gelöschte Coros-Fahrten, die nicht wiederkommen sollen
+  weights: [], // { day, kg }, nur bei Änderungen. Coros kennt keinen Verlauf, deshalb gehört er in die Sicherung.
 });
 
 // Hebt Daten der Version 1 an: ergänzt die Standardübungen, ohne eigene Namen, Muskeln oder Trainings zu ändern.
@@ -41,7 +42,7 @@ export async function load() {
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
-  return stored ? migrate(stored) : emptyData();
+  return stored ? { weights: [], ...migrate(stored) } : emptyData();
 }
 
 // Radarchiv und Einstellungen von Cycling OS liegen getrennt, damit Erholung und Sicherung unverändert bleiben.
@@ -99,8 +100,15 @@ export function parseBackup(content) {
       && (d.auto === undefined || (Array.isArray(d.auto) && d.auto.every((k) => ['hrv', 'rhr', 'sleep', 'score', 'deep', 'rem', 'awake', 'stress'].includes(k)))))
     && list(raw.soreness, (s) => time(s.at) && s.values && Object.entries(s.values).every(([id, v]) => Object.hasOwn(MUSCLES, id) && [0, 1, 2, 3].includes(v)))
     && time(raw.learningSince) && (raw.active === null || isWorkout(raw.active))
-    && (raw.ignoredRides === undefined || (Array.isArray(raw.ignoredRides) && raw.ignoredRides.every(text)));
+    && (raw.ignoredRides === undefined || (Array.isArray(raw.ignoredRides) && raw.ignoredRides.every(text)))
+    && (raw.weights === undefined || list(raw.weights, (w) => /^\d{4}-\d\d-\d\d$/.test(w.day) && num(w.kg, 30, 250)));
   if (!valid) throw new Error('Die Sicherung ist beschädigt. Deine Daten wurden nicht verändert.');
-  const { version, exercises, workouts, rides, days, soreness, learningSince, active, ignoredRides = [] } = raw;
-  return migrate({ version, exercises, workouts, rides, days, soreness, learningSince, active, ignoredRides });
+  const { version, exercises, workouts, rides, days, soreness, learningSince, active, ignoredRides = [], weights = [] } = raw;
+  return migrate({ version, exercises, workouts, rides, days, soreness, learningSince, active, ignoredRides, weights: weights.map(({ day, kg }) => ({ day, kg })) });
+}
+
+// Verbindet den Gewichtsverlauf dieses Geräts mit dem einer Sicherung. Am selben Tag gilt der eigene Wert.
+export function mergeWeights(own = [], other = []) {
+  const days = new Map([...other, ...own].map((w) => [w.day, w]));
+  return [...days.values()].sort((a, b) => a.day.localeCompare(b.day)).filter((w, i, all) => i === 0 || all[i - 1].kg !== w.kg);
 }

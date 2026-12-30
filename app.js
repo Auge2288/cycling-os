@@ -68,6 +68,8 @@ const ctx = {
     const y = scrollY; ctx.render(); scrollTo(0, y);
   },
   reloadRides: () => cycling.reload(),
+  rides: () => cycling.tours(),
+  records: () => cycling.records(),
   go(view) { if (location.hash === `#${view}`) { ctx.render(true); scrollTo(0, 0); } else location.hash = view; },
 };
 const busy = () => document.querySelector('dialog') || document.activeElement?.matches('input:not([type="range"])');
@@ -117,7 +119,7 @@ try {
   // Rückkehr von der Coros-Anmeldung: Code sofort einlösen und aus der Adresse entfernen.
   const search = new URLSearchParams(location.search), back = !demo && (search.has('code') || search.has('error'));
   if (back) { window.history.replaceState(null, '', `${location.pathname}#more`); await coros.finish(`?${search}`); }
-  const [data, saved, archive, ftp, mounted] = await Promise.all([demo ? demoData(Date.now()) : store.load(), demo ? demoActivities(Date.now()) : store.loadActivities(), demo ? null : store.loadTours(), demo ? null : store.loadFtp(), window.CyclingOS.mount({ embedded: true })]);
+  const [data, saved, archive, ftp, mounted] = await Promise.all([demo ? demoData(Date.now()) : store.load(), demo ? demoActivities(Date.now()) : store.loadActivities(), demo ? null : store.loadTours(), demo ? null : store.loadFtp(), window.CyclingOS.mount({ embedded: true, weights: () => ctx.data?.weights ?? [] })]);
   ctx.data = data; ctx.ftp = ftp; cycling = mounted; ctx.activities = { ...saved, tours: archive?.tours ?? [] };
   shape = ctx.wide() ? 'wide' : `${document.documentElement.clientWidth}`;
   ctx.render(true);

@@ -8,6 +8,7 @@ export function demoData(now) {
   const data = emptyData();
   for (let i = 60; i >= 0; i--) data.days.push({ day: dayKey(at(now, i, 7)), hrv: Math.round(62 + 5 * Math.sin(i * 1.7) + 2 * Math.cos(i)), rhr: Math.round(48 + 2 * Math.cos(i * 1.3)),
     sleep: i === 0 ? 6.9 : Math.round((7.5 + 0.5 * Math.sin(i * 2.1)) * 10) / 10, score: Math.round(80 + 8 * Math.sin(i * 1.1)), stress: Math.round(27 + 4 * Math.cos(i * 0.9)) });
+  data.weights = [[60, 78.6], [38, 77.9], [12, 78.2]].map(([days, kg]) => ({ day: dayKey(at(now, days, 7)), kg }));
   return data;
 }
 
