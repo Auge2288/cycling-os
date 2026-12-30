@@ -54,6 +54,7 @@ const METHOD = [
   ['Was Coros nicht liefert', 'Wie nah du am Muskelversagen warst, deinen Muskelkater und deine FTP. Die App rechnet jeden Satz mit 1 bis 2 sauberen Wiederholungen in Reserve. Die FTP trägst du im Fahrerprofil ein.'],
   ['Allgemeine Erholung', 'HRV 35 %, Ruhepuls 20 %, Schlafdauer 20 %, Schlafwert 10 %, Belastung 10 %, Stress 5 %, jeweils gegen deine letzten 28 Tage. Fehlende Werte zählen nicht mit.'],
   ['Belastung', 'Kraft in Sätzen, Ausdauer in Trainingsbelastung von Coros. Beide werden mit deiner üblichen Woche verglichen und dann 60 zu 40 verbunden, nie über Minuten.'],
+  ['Vorschlag fürs nächste Mal', 'Es zählen die Sätze mit dem höchsten Gewicht aus dem letzten Training. Torq schlägt eine Wiederholung mehr vor. Ab 12 Wiederholungen in allen diesen Sätzen steigt das Gewicht um 2,5 kg, unter 10 kg um 1 kg. Nach mehr als 3 Wochen Pause sind es etwa 10 % weniger, nach mehr als 8 Wochen gibt es keinen Vorschlag.'],
   ['Garmin-Dateien', 'Aktivitäten ergänzen Coros. Dasselbe Training auf zwei Uhren zählt einmal, dann gilt Coros. HRV, Ruhepuls, Schlaf und Stress stammen immer nur aus einer Quelle, weil jede Uhr anders misst. Den Belastungswert von Garmin übernimmt Torq nicht, seine Skala ist eine andere. Stattdessen schätzt es die Belastung aus Puls und Dauer.'],
   ['Gewicht und Watt pro Kilo', 'Coros nennt nur dein heutiges Gewicht. Torq merkt sich jede Änderung mit dem Tag, an dem sie ankommt. Watt pro Kilo nimmt das Gewicht vom Tag des Rekords, davor den ältesten bekannten Wert mit „ca.“. Auf Erholung und Empfehlung wirkt das Gewicht nicht.'],
   ['Monatsrückblick', 'Der laufende Monat wird mit denselben Tagen des Vormonats verglichen, fertige Monate ganz. Schnitte brauchen mindestens 7 Tageswerte.'],
@@ -63,7 +64,7 @@ const BASIS = [
   ['Durch Studien gestützt', 'Je näher ein Satz am Muskelversagen endet, desto länger dauert die Erholung. Zu wenig Schlaf senkt die Leistung. Training nach HRV bringt höchstens einen kleinen Vorteil. Belegt ist jeweils die Richtung, nicht die genaue Zahl in dieser App.'],
   ['Übliche Faustregel', 'Kraftmaximum aus Gewicht und Wiederholungen, Ausdauerbasis über 42 und 7 Tage, FTP aus 95 % der besten 20 Minuten. Der Bereich von 80 bis 130 % der üblichen Woche ist verbreitet, aber umstritten.'],
   ['Deine Angabe', '1 bis 2 Wiederholungen in Reserve und deine FTP.'],
-  ['Eigene Annahme', 'Halbwertszeit von 24 Stunden, acht Sätze bis 0 %, Verteilung auf die Muskeln, Grenzen bei 50 und 75 %, alle Gewichtungen, Trainingsbereitschaft und die Empfehlung selbst.'],
+  ['Eigene Annahme', 'Halbwertszeit von 24 Stunden, acht Sätze bis 0 %, Verteilung auf die Muskeln, Grenzen bei 50 und 75 %, alle Gewichtungen, Trainingsbereitschaft, die Empfehlung selbst und die genauen Stufen beim Gewichtsvorschlag.'],
 ];
 
 export function render(root, ctx) {

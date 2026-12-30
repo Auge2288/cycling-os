@@ -34,6 +34,35 @@ export function segmented(label, options, value, onChange) {
   return h('div', { class: 'segmented', role: 'group', 'aria-label': label }, buttons);
 }
 
+// Auswahl im Look der App statt des Systemmenüs. options: [Wert, Text, Zusatz]
+export function picker(label, options, value, onChange) {
+  const text = h('span'), button = h('button', { type: 'button', class: 'picker', 'aria-haspopup': 'listbox', 'aria-expanded': 'false' }, text);
+  const show = () => { const name = options.find(([v]) => v === value)?.[1] ?? ''; text.textContent = name; button.setAttribute('aria-label', `${label}: ${name}`); };
+  const open = () => {
+    const items = options.map(([v, name, extra]) => h('button', { type: 'button', role: 'option', 'data-value': v, 'aria-selected': String(v === value), onclick: () => { close(); if (v !== value) { value = v; show(); onChange(v); } } }, h('span', {}, name), extra && h('small', {}, extra)));
+    const menu = h('dialog', { class: 'menu', 'aria-label': label }, h('div', { role: 'listbox', 'aria-label': label }, items));
+    const close = () => { removeEventListener('resize', close); menu.close(); menu.remove(); button.setAttribute('aria-expanded', 'false'); };
+    menu.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
+    menu.addEventListener('click', (e) => { if (e.target === menu) close(); });
+    menu.addEventListener('keydown', (e) => {
+      const i = items.indexOf(document.activeElement), to = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: items.length - 1 }[e.key];
+      if (to !== undefined) { e.preventDefault(); items[Math.max(0, Math.min(items.length - 1, to))].focus(); }
+    });
+    // Am Knopf ausrichten: darunter, bei zu wenig Platz darüber. Die Bühne am Computer ist verkleinert, deshalb echte Maße.
+    const box = button.getBoundingClientRect(), gap = 6, edge = 12, below = innerHeight - box.bottom - gap - edge, above = box.top - gap - edge;
+    menu.style.cssText = `left:${box.left}px;width:${box.width}px`;
+    document.body.append(menu); menu.showModal(); button.setAttribute('aria-expanded', 'true');
+    const up = menu.scrollHeight > below && above > below;
+    menu.style.maxHeight = `${Math.max(120, up ? above : below)}px`; menu.style[up ? 'bottom' : 'top'] = `${up ? innerHeight - box.top + gap : box.bottom + gap}px`; menu.classList.toggle('up', up);
+    (items.find((x) => x.dataset.value === String(value)) ?? items[0])?.focus();
+    addEventListener('resize', close);
+  };
+  button.addEventListener('click', open);
+  button.addEventListener('keydown', (e) => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); open(); } });
+  show();
+  return button;
+}
+
 export function openDialog(title, build) {
   const dialog = h('dialog', { 'aria-label': title });
   const close = () => { dialog.close(); dialog.remove(); }; // sofort weg, sonst hält refresh() ihn noch für offen
