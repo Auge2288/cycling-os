@@ -1,5 +1,6 @@
 // Körperfigur: jede Form ist eine Körperhälfte und wird gespiegelt.
-import { MUSCLES, roundPercent } from './model.js';
+import { MUSCLES } from './model.js';
+import { span } from './coach.js';
 
 const TORSO = 'M0 44H11C11 60 14 66 26 70C40 73 49 78 51 90C50 100 44 112 42 124C40 140 32 152 30 166C30 178 36 188 39 206L0 214Z';
 const LEG = 'M1 200L38 196C43 222 41 250 35 276C33 288 35 296 37 310C38 328 31 350 27 372L28 385C34 390 37 396 32 398H14C12 392 14 382 14 372C12 350 9 330 11 310C12 296 11 286 9 274C4 250 1 226 1 210Z';
@@ -11,10 +12,11 @@ const FOREARM = 'M56 150C62 148 66 150 68 162C71 176 71 184 70 192H66C62 178 57 
 const FIGURES = {
   front: {
     x: 112, label: 'Vorne',
-    plain: [DELTOID, UPPER_ARM, FOREARM,
+    plain: [FOREARM,
       'M18 121C26 119 34 116 39 114C38 130 29 145 27 162C27 172 29 178 31 186L18 172Z',
       'M14 306C20 300 30 300 33 310C34 328 29 346 25 364H17C15 346 13 326 14 306Z'],
     muscles: {
+      shoulders: [DELTOID], biceps: [UPPER_ARM],
       core: ['M2 121H14V135H2ZM2 138H14V152H2ZM2 155H14V169H2ZM2 172H14C13 186 8 196 2 202Z'],
       chest: ['M2 82C12 76 28 76 40 82C45 90 44 102 38 109C28 117 12 117 2 110Z'],
       quads: ['M20 208C30 204 36 204 38 212C41 232 38 254 33 274C29 280 25 278 23 270C19 250 17 228 20 208Z',
@@ -23,9 +25,10 @@ const FIGURES = {
   },
   back: {
     x: 243, label: 'Hinten',
-    plain: [DELTOID, UPPER_ARM, FOREARM,
-      'M12 298C17 293 21 295 22 302C22 318 22 330 20 342C15 336 11 318 12 298ZM25 300C30 293 35 300 36 312C36 326 31 338 26 344C24 330 24 314 25 300Z'],
+    plain: [DELTOID, FOREARM],
     muscles: {
+      triceps: [UPPER_ARM],
+      calves: ['M12 298C17 293 21 295 22 302C22 318 22 330 20 342C15 336 11 318 12 298ZM25 300C30 293 35 300 36 312C36 326 31 338 26 344C24 330 24 314 25 300Z'],
       upperBack: ['M1 58L9 60C12 68 22 74 34 77C24 86 13 96 10 114L1 122Z',
         'M13 114C17 98 28 88 40 84C45 92 44 104 41 116C38 132 30 142 24 150C18 142 14 130 13 114Z'],
       lowerBack: ['M1 126L10 118C12 132 17 145 23 154C25 160 25 166 26 170C18 172 8 176 1 184Z'],
@@ -38,13 +41,17 @@ const FIGURES = {
 
 // x/y: Beschriftung, to: Ende der Hinweislinie auf dem Muskel.
 const LABELS = {
-  chest: { x: 0, y: 44, anchor: 'start', to: [90, 78], lines: ['Brust'] },
-  core: { x: 0, y: 106, anchor: 'start', to: [106, 126], lines: ['Bauch/', 'Hüftbeuger'] },
-  quads: { x: 0, y: 176, anchor: 'start', to: [90, 196], lines: ['Quadrizeps'] },
-  upperBack: { x: 358, y: 46, anchor: 'end', to: [267, 84], lines: ['Oberer', 'Rücken'] },
-  lowerBack: { x: 358, y: 110, anchor: 'end', to: [253, 125], lines: ['Unterer', 'Rücken'] },
-  glutes: { x: 358, y: 174, anchor: 'end', to: [263, 158], lines: ['Gesäß/', 'Hüfte'] },
-  hamstrings: { x: 358, y: 238, anchor: 'end', to: [265, 198], lines: ['Beinbeuger'] },
+  shoulders: { x: 0, y: 30, anchor: 'start', to: [72, 82], lines: ['Schultern'] },
+  chest: { x: 0, y: 88, anchor: 'start', to: [90, 86], lines: ['Brust'] },
+  biceps: { x: 0, y: 146, anchor: 'start', to: [66, 116], lines: ['Bizeps'] },
+  core: { x: 0, y: 204, anchor: 'start', to: [106, 136], lines: ['Bauch'] },
+  quads: { x: 0, y: 262, anchor: 'start', to: [90, 206], lines: ['Quadrizeps'] },
+  upperBack: { x: 358, y: 30, anchor: 'end', to: [267, 84], lines: ['Oberer', 'Rücken'] },
+  triceps: { x: 358, y: 88, anchor: 'end', to: [290, 116], lines: ['Trizeps'] },
+  lowerBack: { x: 358, y: 140, anchor: 'end', to: [253, 125], lines: ['Unterer', 'Rücken'] },
+  glutes: { x: 358, y: 200, anchor: 'end', to: [263, 170], lines: ['Gesäß'] },
+  hamstrings: { x: 358, y: 252, anchor: 'end', to: [265, 208], lines: ['Beinbeuger'] },
+  calves: { x: 358, y: 304, anchor: 'end', to: [262, 262], lines: ['Waden'] },
 };
 const STATUS_TEXT = { green: 'erholt', yellow: 'schonen', red: 'auslassen' };
 const SCALE = 0.8;
@@ -70,11 +77,11 @@ export function renderBody(container, muscles, selected, onSelect) {
     <g class="skin"><ellipse cx="0" cy="25" rx="17" ry="23"/>${mirrored([TORSO, LEG, ARM])}</g>
     <g class="plain">${mirrored(plain)}</g></g><text class="side" x="${x}" y="345" text-anchor="middle">${title}</text>`;
   const buttons = Object.entries(FIGURES).flatMap(([, f]) => Object.entries(f.muscles).map(([id, paths]) => {
-    const { percent, status, soreness } = muscles[id];
+    const { status, soreness } = muscles[id], range = span(muscles[id]);
     const sore = soreness >= 2;
     return `<g class="muscle ${status}" data-id="${id}" role="button" tabindex="0" aria-pressed="${id === selected}"
-      aria-label="${MUSCLES[id].name}: ${roundPercent(percent)} Prozent, ${STATUS_TEXT[status]}${sore ? ', Muskelkater' : ''}">
-      <g class="shape" transform="translate(${f.x} 8) scale(${SCALE})">${mirrored(paths)}</g>${label(id, roundPercent(percent), sore)}</g>`;
+      aria-label="${MUSCLES[id].name}: geschätzt ${range} Prozent, ${STATUS_TEXT[status]}${sore ? ', Muskelkater' : ''}">
+      <g class="shape" transform="translate(${f.x} 8) scale(${SCALE})">${mirrored(paths)}</g>${label(id, range.replace(' bis ', '–'), sore)}</g>`;
   })).join('');
   container.innerHTML = `<svg viewBox="0 0 358 350" role="group" aria-label="Erholung je Muskelgruppe">
     ${Object.values(FIGURES).map(figure).join('')}${buttons}</svg>`;

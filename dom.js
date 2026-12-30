@@ -19,13 +19,8 @@ export const STATUS = { green: 'Erholt', yellow: 'Schonen', red: 'Auslassen' };
 
 export function dayName(t, now) {
   const diff = Math.round((midnight(t) - midnight(now)) / DAY);
-  const near = { '-2': 'vorgestern', '-1': 'gestern', 0: 'heute', 1: 'morgen', 2: 'übermorgen' }[diff];
-  return near ?? (Math.abs(diff) < 7 ? weekday(t) : shortDate(t));
-}
-
-export function parseNumber(text) {
-  const clean = text.trim().replace(',', '.');
-  return /^\d+(\.\d+)?$/.test(clean) ? Number(clean) : NaN;
+  const close = { '-2': 'vorgestern', '-1': 'gestern', 0: 'heute', 1: 'morgen', 2: 'übermorgen' }[diff];
+  return close ?? (Math.abs(diff) < 7 ? weekday(t) : shortDate(t));
 }
 
 export function segmented(label, options, value, onChange) {
@@ -37,25 +32,6 @@ export function segmented(label, options, value, onChange) {
     },
   }, text));
   return h('div', { class: 'segmented', role: 'group', 'aria-label': label }, buttons);
-}
-
-export function stepper(label, value, step, max, onChange) {
-  const input = h('input', { type: 'text', inputmode: 'decimal', 'aria-label': label, value: number(value, 2), autocomplete: 'off' });
-  const set = (next) => {
-    value = Math.min(max, Math.max(0, next));
-    onChange(value);
-  };
-  const nudge = (by) => { set(value + by); input.value = number(value, 2); input.removeAttribute('aria-invalid'); };
-  input.addEventListener('focus', () => input.select());
-  input.addEventListener('input', () => {
-    const next = parseNumber(input.value);
-    input.toggleAttribute('aria-invalid', !(next <= max));
-    if (next <= max) set(next);
-  });
-  input.addEventListener('blur', () => { input.value = number(value, 2); input.removeAttribute('aria-invalid'); });
-  return h('div', { class: 'stepper' },
-    h('button', { type: 'button', 'aria-label': `${label} verringern`, onclick: () => nudge(-step) }, '−'), input,
-    h('button', { type: 'button', 'aria-label': `${label} erhöhen`, onclick: () => nudge(step) }, '+'));
 }
 
 export function openDialog(title, build) {
@@ -86,17 +62,16 @@ const ICONS = {
 export function card({ title, icon, at, head, ...props }, ...children) {
   const mark = h('i', { 'aria-hidden': 'true' });
   mark.innerHTML = `<svg viewBox="0 0 24 24">${ICONS[icon]}</svg>`;
-  const el = h('section', { class: 'card glass own', ...props }, h('header', {}, mark, h('h2', {}, title), head), h('div', { class: 'body kraft' }, ...children));
+  const el = h('section', { class: 'card glass own', ...props }, h('header', {}, mark, h('h2', {}, title), head ?? ''), h('div', { class: 'body kraft' }, ...children));
   return at ? place(el, at) : el;
 }
 export function place(el, at) { ['--x', '--y', '--w', '--h'].forEach((name, i) => el.style.setProperty(name, `${at[i]}px`)); el.classList.add('placed'); return el; }
 // Platzhalter für eine Karte aus cycling-ui.js
 export const rad = (id, at = []) => h('div', { 'data-rad': id, 'data-at': at.join() });
 
-export const field = (label, control) => h('label', { class: 'field' }, h('span', {}, label), control);
-
-export function groupBy(items, key) {
-  const groups = {};
-  for (const item of items) (groups[key(item)] ??= []).push(item);
-  return groups;
+// „in 14 h“, „in 2 Tagen“ bis zu einem Zeitpunkt.
+export function until(t, now) {
+  const hours = (t - now) / 3600000;
+  return hours < 1 ? 'jetzt' : hours < 36 ? `in ${Math.round(hours)} h` : `in ${Math.round(hours / 24)} Tagen`;
 }
+export const tag = (kind) => h('span', { class: `tag ${kind}` }, { measured: 'gemessen', estimated: 'geschätzt' }[kind]);

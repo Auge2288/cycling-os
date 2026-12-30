@@ -30,24 +30,28 @@ void main() {
   float ao = pow(vA, 1.25);
   vec3 key = normalize(vec3(-0.55, 0.62, 0.72)), rim = normalize(vec3(0.85, 0.25, -0.45)), fill = normalize(vec3(0.7, -0.1, 0.6));
   float k = max((dot(n, key) + 0.25) / 1.25, 0.0);
-  vec3 c = base * (vec3(1.62, 1.50, 1.40) * k * k * mix(0.2, 1.0, ao) + vec3(0.13, 0.13, 0.26) * ao + vec3(0.26, 0.20, 0.42) * max(dot(n, fill), 0.0) * ao);
+  vec3 c = base * (vec3(1.62, 1.50, 1.40) * k * k * mix(0.2, 1.0, ao) + vec3(0.20, 0.16, 0.13) * ao + vec3(0.36, 0.25, 0.17) * max(dot(n, fill), 0.0) * ao);
   c *= mix(1.0, 0.72 + 0.5 * h, muscle * mix(0.4, 1.0, detail));
   c += base * vec3(0.5, 0.18, 0.2) * (1.0 - ao) * 0.35;
   vec3 hv = normalize(key + v);
   c += vec3(1.0, 0.95, 0.9) * pow(max(dot(n, hv), 0.0), 38.0) * mix(0.16, 0.30, muscle) * ao;
   float fr = pow(1.0 - max(dot(n, v), 0.0), 3.0);
-  c += (vec3(0.45, 0.55, 1.0) * max(dot(n, rim), 0.0) * 0.9 + vec3(0.25, 0.22, 0.45) * fr) * ao;
+  c += (vec3(0.62, 0.34, 0.16) * max(dot(n, rim), 0.0) * 0.55 + vec3(0.42, 0.27, 0.15) * fr * 0.7) * ao;
   c += base * glow * 0.35;
   c = c / (1.0 + 0.22 * c);
   color = vec4(pow(clamp(c, 0.0, 1.0), vec3(0.4545)), 1.0);
 }`;
+
+// Das Modell kennt sieben Gruppen. Schultern, Arme, Waden und seitlicher Rumpf stecken einzeln benannt unter „muscle“.
+const GROUPS = [[/deltoid/, 'shoulders'], [/triceps brachii|anconeus/, 'triceps'], [/biceps brachii|brachialis|coracobrachialis/, 'biceps'], [/gastrocnemius|soleus/, 'calves'], [/oblique/, 'core']];
+const regroup = (part) => (part.group === 'muscle' ? { ...part, group: GROUPS.find(([re]) => re.test(part.name))?.[1] ?? 'muscle' } : part);
 
 const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 
 export async function loadModel(base = '') {
   const [bin, parts] = await Promise.all([fetch(`${base}body.bin`).then((r) => { if (!r.ok) throw Error('Modell fehlt'); return r.arrayBuffer(); }),
     fetch(`${base}body.json`).then((r) => { if (!r.ok) throw Error('Modell fehlt'); return r.json(); })]);
-  return { bin, parts };
+  return { bin, parts: parts.map(regroup) };
 }
 
 // paint(part) liefert [Farbe, Art]; Art: 'bone', 'muscle' oder 'glow'

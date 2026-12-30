@@ -1,30 +1,29 @@
 // Startseite: drehbare 3D-Figur mit einem Wert je Muskelgruppe. Ohne WebGL übernimmt die flache Figur aus body.js.
-import { MUSCLES, roundPercent } from './model.js';
+import { MUSCLES } from './model.js';
+import { span } from './coach.js';
 import { loadModel, createBody } from './body3d.js';
 import { h } from './dom.js';
 
-export const STATUS_COLOR = { green: '#12c7c0', yellow: '#ffd23e', red: '#f2463f' };
-export const ROLE_COLOR = { primary: '#ff7a36', secondary: '#9fc0de', none: '#6b6254' };
+// Variante „Schatten“: Der Körper bleibt dunkel, nur müde Muskeln leuchten.
+export const STATUS_COLOR = { green: '#6d5a48', yellow: '#ffb938', red: '#ff4f2e' };
+export const ROLE_COLOR = { primary: '#ff7a36', secondary: '#e9c48a', none: '#33271f' };
 const STATUS_TEXT = { green: 'erholt', yellow: 'schonen', red: 'auslassen' };
-const OTHER = [
-  [/deltoid|triceps|biceps brachii|brachialis|coraco/, '#b3208c'],
-  [/hand|carpi|digitorum superf|pollicis|palmaris|pronator|brachiorad|extensor (digitorum$|indicis)|anconeus/, '#8f2a9e'],
-  [/oblique/, '#2b5fb0'], [/serratus/, '#5a2f96'],
-  [/gastroc|soleus|fibularis|tibialis|longus|brevis|foot|tendon/, '#3a4bb0'],
-  [/sartorius|gracilis|adductor|pectineus/, '#54309a'],
-];
-const BONE = '#ecd9b8', REST = '#9a2a93';
-// Ankerpunkt in mm (rechte Körperseite), Blickrichtung und Platz der Beschriftung (Spalte, Höhe in Prozent).
+const BONE = '#8f7a62', REST = '#33271f';
+// Ankerpunkt in mm (rechte Körperseite), Blickrichtung und Platz der Beschriftung (Spalte, Höhe in Prozent). Links vorn, rechts hinten.
 const SPOTS = {
-  chest: { at: [-85, 405, 100], yaw: 0.4, side: 'left', top: 15 },
-  core: { at: [-32, 215, 105], yaw: 0.4, side: 'left', top: 33 },
-  quads: { at: [-118, -170, 70], yaw: 0.4, side: 'left', top: 56 },
-  hamstrings: { at: [-95, -260, -75], yaw: 2.7, side: 'left', top: 82 },
-  upperBack: { at: [-85, 420, -110], yaw: 2.7, side: 'right', top: 22 },
-  lowerBack: { at: [-38, 215, -90], yaw: 2.7, side: 'right', top: 44 },
-  glutes: { at: [-95, -30, -120], yaw: 2.7, side: 'right', top: 75 },
+  shoulders: { at: [-190, 470, 45], yaw: 0.4, side: 'left', top: 5 },
+  chest: { at: [-85, 405, 100], yaw: 0.4, side: 'left', top: 20 },
+  biceps: { at: [-215, 300, 40], yaw: 0.4, side: 'left', top: 35 },
+  core: { at: [-32, 215, 105], yaw: 0.4, side: 'left', top: 50 },
+  quads: { at: [-118, -170, 70], yaw: 0.4, side: 'left', top: 68 },
+  upperBack: { at: [-85, 420, -110], yaw: 2.7, side: 'right', top: 5 },
+  triceps: { at: [-215, 300, -60], yaw: 2.7, side: 'right', top: 20 },
+  lowerBack: { at: [-38, 215, -90], yaw: 2.7, side: 'right', top: 35 },
+  glutes: { at: [-95, -30, -120], yaw: 2.7, side: 'right', top: 50 },
+  hamstrings: { at: [-95, -260, -75], yaw: 2.7, side: 'right', top: 66 },
+  calves: { at: [-95, -500, -85], yaw: 2.7, side: 'right', top: 82 },
 };
-const VIEW = { center: 165, height: 1330, dist: 4200 };
+const VIEW = { center: 95, height: 1450, dist: 4200 };
 
 let model, engine, canvas, yaw = 0.4; // bleiben über das Neuzeichnen der Ansicht erhalten
 
@@ -43,7 +42,7 @@ function setup() {
 
 // view() liefert je Muskel { color, text, unit, tone, note, say }: Farbe der Figur, großer Wert, Einheit, Farbklasse, Zusatz, Vorlesetext.
 // flat ersetzt die Figur, wenn das Gerät kein WebGL kann. Ohne flat bleiben die Werte als Tasten im Raster.
-export function renderStage(container, { view, selected, start = selected, onSelect, flat, muted = false }) {
+export function renderStage(container, { view, selected, start = selected, onSelect, flat }) {
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const lines = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   lines.setAttribute('aria-hidden', 'true');
@@ -66,9 +65,8 @@ export function renderStage(container, { view, selected, start = selected, onSel
 
   let frame = 0, body;
   const paint = () => body.paint((p) => {
-    if (p.group === 'bone') return [muted ? '#a39a89' : BONE, 'bone'];
-    if (muted && p.group === 'muscle') return [ROLE_COLOR.none, 'muscle'];
-    if (p.group === 'muscle') return [OTHER.find(([re]) => re.test(p.name))?.[1] ?? REST, 'muscle'];
+    if (p.group === 'bone') return [BONE, 'bone'];
+    if (p.group === 'muscle') return [REST, 'muscle'];
     return [items[p.group].color, p.group === selected ? 'glow' : 'muscle'];
   });
   const update = () => { items = view(); write(); if (body) { paint(); draw(); } };
@@ -84,7 +82,7 @@ export function renderStage(container, { view, selected, start = selected, onSel
   const draw = () => {
     if (!body || !container.isConnected) return;
     const w = container.clientWidth, hpx = container.clientHeight;
-    VIEW.height = Math.max(1330, (hpx / w) * 1080); // auf schmalen Geräten kleiner, damit die Hände die Werte nicht berühren
+    VIEW.height = Math.max(1450, (hpx / w) * 1080); // auf schmalen Geräten kleiner, damit die Hände die Werte nicht berühren
     const dpr = Math.min(devicePixelRatio || 1, 2);
     if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(hpx * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(hpx * dpr); }
     body.draw({ yaw, center: VIEW.center, height: VIEW.height });
@@ -142,13 +140,15 @@ export function renderStage(container, { view, selected, start = selected, onSel
   }, () => {
     if (flat) { container.className = 'flat'; flat(container, selected); } else { container.classList.add('plain-grid'); slot.remove(); lines.remove(); }
   });
-  return { update };
+  return { update, select(id) { selected = id; update(); if (body && !facing(id)) turnTo(SPOTS[id].yaw); } };
 }
 
-export const statusView = (muscles) => () => Object.fromEntries(Object.entries(muscles).map(([id, { percent, status, soreness }]) => {
-  const sore = soreness >= 2 ? 'Muskelkater' : '';
-  return [id, { color: STATUS_COLOR[status], text: `${roundPercent(percent)}`, unit: ' %', tone: status, note: sore,
-    say: `${roundPercent(percent)} Prozent, ${STATUS_TEXT[status]}${sore && ', Muskelkater'}` }];
+// Ohne ein einziges Training ist nichts bekannt: dann ein Strich statt einer Zahl.
+export const statusView = (muscles, trained = true) => () => Object.fromEntries(Object.entries(muscles).map(([id, m]) => {
+  if (!trained) return [id, { color: STATUS_COLOR.green, text: '–', unit: '', tone: 'none', note: '', say: 'noch keine Daten' }];
+  const sore = m.soreness >= 2 ? 'Muskelkater' : '', range = span(m).replace(' bis ', '–');
+  return [id, { color: STATUS_COLOR[m.status], text: range, unit: ' %', tone: m.status, note: sore,
+    say: `geschätzt ${span(m)} Prozent, ${STATUS_TEXT[m.status]}${sore && ', Muskelkater'}` }];
 }));
 
 // Kleine Standbilder: zeigen, welche Muskeln eine Übung trainiert. Eigene kleine Zeichenfläche, damit die große Figur ungestört bleibt.
@@ -174,7 +174,7 @@ export function thumb(primary, secondary = []) {
       body.paint((p) => {
         if (primary.includes(p.group)) return [ROLE_COLOR.primary, 'glow'];
         if (secondary.includes(p.group)) return [ROLE_COLOR.secondary, 'muscle'];
-        return p.group === 'bone' ? ['#a39a89', 'bone'] : ['#5d5548', 'muscle'];
+        return p.group === 'bone' ? [BONE, 'bone'] : ['#4a3b2f', 'muscle'];
       });
       body.draw({ yaw: back ? 2.79 : 0.35, center: (low + high) / 2, height: Math.max(640, high - low + 560) });
       const copy = document.createElement('canvas'); copy.width = copy.height = 192;

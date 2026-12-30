@@ -1,6 +1,6 @@
 // Adressen der App: #bereich oder #bereich/ansicht. Alte Adressen bleiben gültig.
-export const VIEWS = { today: [''], strength: ['training', 'exercises'], ride: ['overview', 'performance', 'training', 'recovery', 'analytics'], history: [''], more: [''] };
-const OLD = { training: 'strength/training', exercises: 'strength/exercises', settings: 'more' };
+export const VIEWS = { today: [''], recovery: [''], load: [''], strength: [''], ride: ['overview', 'performance', 'training', 'recovery', 'analytics'], more: [''] };
+const OLD = { training: 'strength', exercises: 'strength', history: 'load', settings: 'more' };
 
 export function route(hash) {
   const wanted = hash.replace(/^#/, ''), [area, view = ''] = (Object.hasOwn(OLD, wanted) ? OLD[wanted] : wanted).split('/');

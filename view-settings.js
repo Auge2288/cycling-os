@@ -1,11 +1,12 @@
 import * as model from './model.js';
 import { emptyData, parseBackup, toBackup, clearCycling } from './store.js';
-import { card, rad, h, number, confirmDialog } from './dom.js';
+import { kindOf } from './activities.js';
+import { card, rad, h, number, confirmDialog, dayName } from './dom.js';
 import * as coros from './coros-sync.js';
-import { thumb } from './stage.js';
+import { facts } from './view-parts.js';
 
 async function share(data) {
-  const name = `kraft-sicherung-${model.dayKey(Date.now())}.json`;
+  const name = `trainings-sicherung-${model.dayKey(Date.now())}.json`;
   const file = new File([toBackup(data)], name, { type: 'application/json' });
   if (navigator.canShare?.({ files: [file] }) && navigator.maxTouchPoints > 0) {
     try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; }
@@ -16,7 +17,7 @@ async function share(data) {
 }
 
 function corosSection(ctx) {
-  const section = (...parts) => card({ title: 'Coros', icon: 'watch', at: [100, 84, 430, 360] }, ...parts, h('p', { class: 'muted', id: 'coros-note', role: 'status' }));
+  const section = (...parts) => card({ title: 'Coros', icon: 'watch', at: [100, 84, 430, 640] }, ...parts, h('p', { class: 'muted', id: 'coros-note', role: 'status' }));
   if (ctx.demo) return section(h('p', { class: 'muted' }, 'In den Beispieldaten nicht verfügbar.'));
   const error = h('p', { class: 'error', role: 'alert' }, coros.loginError());
   if (!coros.connected()) {
@@ -24,20 +25,38 @@ function corosSection(ctx) {
       button.disabled = true; error.textContent = '';
       try { await coros.login(); } catch { error.textContent = 'Coros ist gerade nicht erreichbar. Versuch es später noch einmal.'; button.disabled = false; }
     } }, 'Mit Coros verbinden');
-    return section(h('p', { class: 'muted' }, 'Holt HRV, Ruhepuls, Schlaf und Radfahrten der letzten 4 Wochen, für den Bereich Rad auch deine Touren aus 14 Monaten. Du meldest dich auf der Seite von Coros an, dein Passwort sieht die App nicht. Orte und Strecken speichert sie nicht.'), button, error);
+    return section(h('p', { class: 'muted' }, 'Holt Krafttraining, Radfahrten und alle anderen Aktivitäten aus 14 Monaten, dazu HRV, Ruhepuls, Schlaf und Stress aus 90 Tagen. Du meldest dich auf der Seite von Coros an, dein Passwort sieht die App nicht. Orte und Strecken speichert sie nicht.'), button, error);
   }
   const cut = async () => {
     const revoked = await coros.disconnect(); ctx.render();
     if (!revoked) document.getElementById('coros-note').textContent = 'Der Zugang ist hier gelöscht. Coros hat den Widerruf aber nicht bestätigt.';
   };
   return section(h('p', { class: `muted ${coros.hasError() ? 'error' : ''}`, 'data-coros': true, role: 'status' }, coros.statusText()),
-    h('p', { class: 'muted' }, 'Beim Öffnen holt die App neue Werte. Der erste Abruf kann einige Minuten dauern, lass die App dabei offen. Was du selbst einträgst, wird nicht überschrieben.'),
-    h('button', { type: 'button', class: 'primary wide', onclick: () => coros.sync(ctx, true) }, 'Jetzt abrufen'),
+    h('p', { class: 'muted' }, 'Die App holt neue Daten bei jedem Öffnen und alle 30 Minuten, solange sie offen ist. Im Hintergrund darf eine Web-App auf dem iPhone nichts abrufen. Der erste Abruf dauert einige Minuten.'),
+    h('button', { type: 'button', class: 'primary wide', onclick: () => coros.sync(ctx, true) }, 'Jetzt abrufen'), coverage(ctx),
     h('button', { type: 'button', class: 'wide', onclick: () => confirmDialog('Verbindung trennen?', 'Die App holt dann nichts mehr von Coros. Bereits geholte Werte und Fahrten bleiben erhalten.', 'Trennen', cut) }, 'Verbindung trennen'));
 }
 
+// Zeigt je Datenart, wie aktuell sie ist und was fehlt.
+function coverage({ data, activities }) {
+  const now = Date.now(), from = model.dayKey(now - 28 * 86400000), days = data.days.filter((d) => d.day >= from), list = activities.list;
+  const row = (name, value, note, bad) => h('li', { class: 'session' }, h('span', { class: 'strong' }, name), h('span', { class: `right ${bad ? 'missing' : ''}` }, value, h('span', { class: 'muted' }, note)));
+  const day = (key, name) => { const known = days.filter((d) => Number.isFinite(d[key])).sort((a, b) => a.day.localeCompare(b.day)), last = known.at(-1); return row(name, last ? `zuletzt ${dayName(new Date(`${last.day}T12:00`).getTime(), now)}` : 'keine Werte', `${known.length} von 29 Tagen`, !last || last.day < model.dayKey(now - 86400000)); };
+  const sport = (name, own) => { const found = list.filter((x) => own(kindOf(x.type))), without = found.filter((x) => !Number.isFinite(x.load)).length; return row(name, `${found.length} Einheiten`, without ? `${without} ohne Belastungswert` : found.length ? `zuletzt ${dayName(found.at(-1).end, now)}` : '', false); };
+  return h('div', {}, h('h3', { class: 'label' }, 'Was angekommen ist'), h('ul', { class: 'list' }, sport('Krafttraining', (k) => k === 'strength'), sport('Radfahren', (k) => k === 'ride'), sport('Andere Aktivitäten', (k) => !['strength', 'ride'].includes(k)),
+    day('hrv', 'HRV'), day('rhr', 'Ruhepuls'), day('sleep', 'Schlaf'), day('stress', 'Stress')), !activities.complete && h('p', { class: 'notice' }, 'Der Verlauf ist noch nicht vollständig. Der nächste Abruf macht weiter.'));
+}
+
+const METHOD = [
+  ['Muskeln', 'Jeder Satz verteilt sich auf Muskeln. Kennt die Uhr die Übung, ist die Verteilung eng. Nennt sie nur einen Bereich, rechnet die App mit niedriger, wahrscheinlicher und hoher Beteiligung und zeigt die Spanne. Acht harte Sätze bringen einen Muskel auf 0 %.'],
+  ['Was Coros nicht liefert', 'Wie nah du am Muskelversagen warst, deinen Muskelkater und deine Schwellenleistung auf dem Rad. Jeder Satz gilt deshalb als normal hart, die Schwellenleistung zeigt die App nicht an.'],
+  ['Allgemeine Erholung', 'HRV 35 %, Ruhepuls 20 %, Schlafdauer 20 %, Schlafwert 10 %, Belastung 10 %, Stress 5 %, jeweils gegen deine letzten 28 Tage. Fehlende Werte zählen nicht mit.'],
+  ['Belastung', 'Kraft in Sätzen, Ausdauer in Trainingsbelastung von Coros. Beide werden mit deiner üblichen Woche verglichen und dann 60 zu 40 verbunden, nie über Minuten.'],
+  ['Trainingsbereitschaft', '60 % Muskeln und 40 % allgemeine Erholung, weil Krafttraining Vorrang hat.'],
+];
+
 export function render(root, ctx) {
-  const { factors } = model.buildRecovery(ctx.data);
+  const { factors } = ctx.analysis().recovery;
   const message = h('p', { class: 'error', role: 'alert' });
   const input = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async () => {
     const [file] = input.files; input.value = '';
@@ -45,21 +64,18 @@ export function render(root, ctx) {
     message.textContent = '';
     try {
       const data = parseBackup(await file.text());
-      confirmDialog('Sicherung einlesen?', `Gespeicherte Trainings: ${data.workouts.length}, Fahrten: ${data.rides.length}. Deine jetzigen Daten werden ersetzt.`, 'Daten ersetzen', () => { ctx.data = data; ctx.commit(true); });
+      confirmDialog('Sicherung einlesen?', `Tageswerte: ${data.days.length}, Handeinträge: ${data.workouts.length + data.rides.length}. Deine jetzigen Tageswerte und Einträge werden ersetzt, Aktivitäten von Coros bleiben.`, 'Daten ersetzen', () => { ctx.data = data; ctx.commit(true); });
     } catch (e) { message.textContent = e.message; }
   } });
-  root.replaceChildren(corosSection(ctx),
-    card({ title: 'Sicherung', icon: 'save', at: [100, 459, 430, 290] }, h('p', { class: 'muted' }, 'Deine Daten liegen nur auf diesem Gerät. Sichere sie regelmäßig, zum Beispiel in iCloud Drive. Radtouren, Fahrerprofil und Foto sind nicht enthalten, Touren holst du neu von Coros oder aus deinen Dateien.'),
-      h('button', { type: 'button', class: 'primary wide', onclick: () => share(ctx.data) }, 'Sicherung speichern'),
-      h('button', { type: 'button', class: 'wide', onclick: () => input.click() }, 'Sicherung einlesen'), input, message),
-    rad('profile', [545, 84, 428, 360]),
-    card({ title: 'Radtouren und Foto', icon: 'bike', at: [545, 459, 428, 290] }, h('p', { class: 'muted' }, 'Lies Touren aus Strava, Garmin und anderen Apps ein: CSV, GPX, FIT oder JSON. Das Foto liegt als Hintergrund hinter der App und bleibt auf diesem Gerät.'), rad('pills')),
-    card({ title: 'Erholungszeiten', icon: 'clock', at: [988, 84, 427, 971] }, h('p', { class: 'muted' }, 'So lange dauert es nach einem normalen Training, bis die Hälfte der Müdigkeit abgebaut ist. Dein Muskelkater-Check passt diese Schätzung an. Volumen, Intensität, RIR, Häufigkeit und Schlaf verändern sie für jedes Training; das siehst du unter „Heute“ beim jeweiligen Muskel.'),
-      h('ul', { class: 'list' }, Object.entries(model.MUSCLES).map(([id, m]) => h('li', { class: 'pictured' }, thumb([id]), h('span', {}, m.name),
-        h('span', { class: 'strong' }, `${number(m.halfLife * factors[id])} h`, factors[id] !== 1 && h('span', { class: 'muted' }, ` (Start ${m.halfLife} h)`))))),
-      h('button', { type: 'button', class: 'wide', onclick: () => confirmDialog('Gelerntes zurücksetzen?', 'Alle Erholungszeiten beginnen wieder beim Startwert. Trainings bleiben erhalten.', 'Zurücksetzen', () => { ctx.data.learningSince = Date.now(); ctx.commit(true); }) }, 'Gelerntes zurücksetzen')),
-    card({ title: 'Alle Daten löschen', icon: 'bin', at: [100, 764, 430, 291] }, h('p', { class: 'muted' }, 'Speichere vorher eine Sicherung, wenn du die Daten noch brauchst.'),
-      h('button', { type: 'button', class: 'danger wide', onclick: () => confirmDialog('Alle Daten löschen?', 'Trainings, Fahrten, Werte, eigene Übungen, Radtouren, Fahrerprofil und Foto werden endgültig gelöscht. Eine Verbindung zu Coros wird getrennt.', 'Endgültig löschen', () => { coros.disconnect(); ctx.data = emptyData(); ctx.commit(true); clearCycling().then(ctx.reloadRides); }) }, 'Alles löschen')),
-    card({ title: 'Hinweise', icon: 'info', at: [545, 764, 428, 291] }, h('p', { class: 'muted' }, 'Die Empfehlungen sind Schätzungen und kein medizinischer Rat.'),
-      h('p', { class: 'muted note' }, 'Anatomie-Modell: BodyParts3D, © The Database Center for Life Science, Lizenz CC BY-SA 2.1 JP. Vereinfacht, teilweise ausgeblendet und neu eingefärbt.')));
+  root.replaceChildren(corosSection(ctx), rad('profile', [545, 84, 428, 390]),
+    card({ title: 'So wird gerechnet', icon: 'info', at: [988, 84, 427, 971] }, h('p', { class: 'muted' }, 'Alle Rechenwerte sind begründete Annahmen, keine Messungen, und kein medizinischer Rat.'), ...METHOD.flatMap(([title, text]) => [h('h3', { class: 'h2 label' }, title), h('p', { class: 'muted' }, text)]),
+      h('h3', { class: 'h2 label' }, 'Halbwertszeit der Ermüdung'), h('p', { class: 'muted' }, 'So lange dauert es nach einem normalen Training, bis die Hälfte abgebaut ist. Umfang, Häufigkeit, Vorermüdung und Schlaf verändern sie, dein Muskelkater-Check passt sie an.'),
+      facts(Object.entries(model.MUSCLES).map(([id, m]) => [m.name, `${number(m.halfLife * factors[id])} h${factors[id] !== 1 ? ` (Start ${m.halfLife} h)` : ''}`])),
+      h('button', { type: 'button', class: 'wide', onclick: () => confirmDialog('Gelerntes zurücksetzen?', 'Alle Erholungszeiten beginnen wieder beim Startwert. Trainings bleiben erhalten.', 'Zurücksetzen', () => { ctx.data.learningSince = Date.now(); ctx.commit(true); }) }, 'Gelerntes zurücksetzen'),
+      h('p', { class: 'muted note' }, 'Anatomie-Modell: BodyParts3D, © The Database Center for Life Science, Lizenz CC BY-SA 2.1 JP. Vereinfacht, teilweise ausgeblendet und neu eingefärbt.')),
+    card({ title: 'Sicherung', icon: 'save', at: [545, 489, 428, 290] }, h('p', { class: 'muted' }, 'Enthält Tageswerte, Muskelkater und frühere Handeinträge. Aktivitäten holst du jederzeit neu von Coros.'),
+      h('button', { type: 'button', class: 'primary wide', onclick: () => share(ctx.data) }, 'Sicherung speichern'), h('button', { type: 'button', class: 'wide', onclick: () => input.click() }, 'Sicherung einlesen'), input, message),
+    card({ title: 'Hintergrundfoto und Reserve-Import', icon: 'bike', at: [545, 794, 428, 261] }, h('p', { class: 'muted' }, 'Das Foto liegt hinter der App und bleibt auf diesem Gerät. Radtouren aus Dateien brauchst du nur, wenn Coros ausfällt.'), rad('pills')),
+    card({ title: 'Alle Daten löschen', icon: 'bin', at: [100, 739, 430, 316] }, h('p', { class: 'muted' }, 'Löscht nur die Kopie auf diesem Gerät, bei Coros bleibt alles erhalten.'),
+      h('button', { type: 'button', class: 'danger wide', onclick: () => confirmDialog('Alle Daten löschen?', 'Aktivitäten, Tageswerte, Muskelkater, frühere Einträge, Fahrerprofil und Foto werden auf diesem Gerät endgültig gelöscht. Die Verbindung zu Coros wird getrennt.', 'Endgültig löschen', () => { coros.disconnect(); ctx.data = emptyData(); ctx.activities = { list: [], tours: [], done: {}, complete: false }; ctx.commit(true); clearCycling().then(ctx.reloadRides); }) }, 'Alles löschen')));
 }

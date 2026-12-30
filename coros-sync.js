@@ -1,94 +1,83 @@
-// Holt HRV, Ruhepuls, Schlaf und Radfahrten der letzten 4 Wochen und trägt sie in die App-Daten ein.
+// Hält die App mit Coros aktuell: Gesundheitswerte und alle Aktivitäten. Jeder Teil wird einzeln geholt und sofort gespeichert.
 import * as coros from './coros.js';
 import * as read from './coros-data.js';
+import { collect } from './coros-import.js';
 import { dayKey } from './model.js';
 import { dayName } from './dom.js';
-import { loadTours, saveTours } from './store.js';
+import { saveActivities, saveTours } from './store.js';
 
-const LAST = 'coros-last'; // gehört zur Verbindung dieses Geräts, nicht in die Sicherung
-const BIKE = [200, 201, 202, 203, 204, 205, 299];
-const PAUSE = 15 * 60000;
-const state = { busy: false, progress: '', error: '', cut: false };
+const LAST = 'coros-last'; // letzter vollständiger Abruf; gehört zur Verbindung dieses Geräts, nicht in die Sicherung
+const PAUSE = 2 * 60000; // beim Öffnen und Zurückkehren
+const EVERY = 30 * 60000; // solange die App offen ist
+const MONTHS = 14, HEALTH_DAYS = 90, HEALTH_UPDATE = 14, BLOCK_DAYS = 30;
+const state = { busy: false, progress: '', error: '', cut: false, tried: 0 };
 
-const last = () => Number(localStorage.getItem(LAST)) || 0;
+export const lastSync = () => Number(localStorage.getItem(LAST)) || null;
 const clock = (t) => new Date(t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
 export const connected = coros.isConnected;
+export const busy = () => state.busy;
 export const statusText = () => (state.busy ? state.progress : state.error
-  || (last() ? `Zuletzt von Coros abgerufen: ${dayName(last(), Date.now())}, ${clock(last())} Uhr` : 'Mit Coros verbunden, noch nichts abgerufen'));
+  || (lastSync() ? `Zuletzt vollständig abgerufen: ${dayName(lastSync(), Date.now())}, ${clock(lastSync())} Uhr` : connected() ? 'Mit Coros verbunden, noch nichts vollständig abgerufen' : 'Nicht mit Coros verbunden'));
 export const hasError = () => !state.busy && Boolean(state.error);
-
-const show = (text) => { state.progress = text; document.querySelectorAll('[data-coros]').forEach((el) => { el.textContent = statusText(); el.classList.toggle('error', hasError()); }); };
+const paint = () => document.querySelectorAll('[data-coros]').forEach((el) => { el.textContent = statusText(); el.classList.toggle('error', hasError()); });
+const show = (text) => { state.progress = text; paint(); };
 
 function explain(e) {
-  if (e.code === 'login') return 'Die Coros-Anmeldung ist abgelaufen. Verbinde die App unter „Mehr“ neu.';
+  if (e.code === 'login') return 'Die Coros-Anmeldung ist abgelaufen. Verbinde die App in den Einstellungen neu.';
   if (e instanceof TypeError || e.name === 'TimeoutError') return 'Coros ist gerade nicht erreichbar. Was schon da ist, bleibt erhalten.';
-  return `Der Abruf von Coros hat nicht geklappt (${e.message}). Du kannst Werte weiter von Hand eintragen.`;
+  return `Der Abruf von Coros hat nicht geklappt (${e.message}). Was schon da ist, bleibt erhalten.`;
 }
 
-// Touren aus 14 Monaten für den Bereich Rad. Jeder fertige Monat wird sofort gespeichert, ein Abbruch kostet also wenig.
-const MONTHS = 14, NO_EBIKE = [200, 201, 203, 204, 299];
-async function archive(ask, stopped) {
-  const store = (await loadTours()) ?? { tours: [], done: {}, complete: false };
-  const compact = (d) => dayKey(d).replaceAll('-', '');
-  // Mehr als 100 Treffer liefert eine Abfrage nicht zuverlässig, deshalb den Zeitraum halbieren.
-  const between = async (from, to) => {
-    const list = read.readTours(await ask('querySportRecords', { startDate: compact(from), endDate: compact(to), sportTypeCodes: NO_EBIKE, limit: 100 }));
-    if (list.length < 100 || compact(from) === compact(to)) return list;
-    const middle = new Date((from.getTime() + to.getTime()) / 2), next = new Date(middle); next.setDate(next.getDate() + 1);
-    return [...await between(from, middle), ...await between(next, to)];
-  };
-  for (let i = 0; i < MONTHS; i++) {
-    const today = new Date(), first = new Date(today.getFullYear(), today.getMonth() - i, 1, 12), end = new Date(first.getFullYear(), first.getMonth() + 1, 0, 12), key = dayKey(first).slice(0, 7);
-    if (store.done[key]) continue;
-    show(`Radarchiv: Monat ${i + 1} von ${MONTHS} wird geholt …`);
-    const list = await between(first, end > today ? today : end), have = new Map(store.tours.map((t) => [t.id, t])), month = [];
-    for (const [k, tour] of list.entries()) {
-      if (stopped()) return;
-      if (have.has(tour.id)) { month.push(have.get(tour.id)); continue; }
-      show(`Radarchiv: Monat ${i + 1} von ${MONTHS}, Tour ${k + 1} von ${list.length}`);
-      month.push({ ...tour, ...read.readDetails(await ask('queryActivitySummary', { labelId: tour.id.slice(6), sportType: Number(tour.type) })) });
+// Fällt ein Teil aus, laufen die anderen weiter. Liefert die Namen der ausgefallenen Teile.
+async function health(ctx, ask, span) {
+  const failed = new Set();
+  const sources = [
+    ['Ruhepuls und Stress', 'queryDailyHealthData', (t) => ({ rhr: read.readHeart(t), stress: read.readStress(t) })],
+    ['Schlaf', 'querySleepOverview', (t) => ({ sleep: read.readSleep(t), ...read.readNights(t) })],
+    ['HRV', 'querySleepHrv', (t) => ({ hrv: read.readHrv(t) })],
+  ];
+  for (let from = 0; from < span; from += BLOCK_DAYS) {
+    const day = (back) => { const d = new Date(); d.setDate(d.getDate() - back); return dayKey(d).replaceAll('-', ''); };
+    const range = { startDate: day(Math.min(span, from + BLOCK_DAYS - 1)), endDate: day(from) };
+    for (const [name, tool, parse] of sources) {
+      show(`${name} wird geholt …`);
+      try { const values = parse(await ask(tool, range)); if (state.cut) return failed; read.mergeDays(ctx.data, values); } catch (e) {
+        if (e.code === 'login' || e instanceof TypeError || e.name === 'TimeoutError') throw e;
+        failed.add(name);
+      }
     }
-    if (stopped()) return;
-    const from = first.setHours(0, 0, 0, 0), to = new Date(first.getFullYear(), first.getMonth() + 1, 1).getTime();
-    store.tours = [...store.tours.filter((t) => t.at < from || t.at >= to), ...new Map(month.map((t) => [t.id, t])).values()].sort((a, b) => a.at - b.at);
-    if (i > 1) store.done[key] = true; // die letzten zwei Monate immer neu prüfen, Uhren synchronisieren manchmal spät
-    store.complete ||= i === MONTHS - 1;
-    await saveTours(store);
+    ctx.commit();
   }
-  if (!store.complete) { store.complete = true; await saveTours(store); }
+  return failed;
 }
 
 export async function sync(ctx, force = false) {
-  if (ctx.demo || state.busy || !connected() || (!force && Date.now() - last() < PAUSE)) return;
-  state.busy = true; state.cut = false; state.error = ''; show('Werte werden von Coros geholt …');
+  if (ctx.demo || state.busy || !connected() || (!force && Date.now() - state.tried < PAUSE)) return;
+  state.busy = true; state.cut = false; state.error = ''; state.tried = Date.now(); show('Werte werden von Coros geholt …');
+  const { data, activities } = ctx, stopped = () => state.cut || ctx.data !== data, started = Date.now();
   try {
-    const { data } = ctx, now = Date.now(), from = new Date(now); from.setDate(from.getDate() - 28);
-    const range = { startDate: dayKey(from).replaceAll('-', ''), endDate: dayKey(now).replaceAll('-', '') };
     const ask = async (name, args) => read.unwrap(await coros.callTool(name, args));
     await coros.connect();
-    // Nacheinander, damit sich der Zugangsschlüssel nicht zweimal gleichzeitig erneuert.
-    const rhr = read.readHeart(await ask('queryDailyHealthData', { ...range, metrics: 'heartRate' }));
-    const sleep = read.readSleep(await ask('querySleepOverview', range));
-    const hrv = read.readHrv(await ask('querySleepHrv', range));
-    const found = read.readRides(await ask('querySportRecords', { ...range, sportTypeCodes: BIKE, limit: 100 }));
-    const rides = read.newRides(ctx.data, found);
-    for (const [i, ride] of rides.entries()) {
-      show(`Fahrt ${i + 1} von ${rides.length} wird geholt …`);
-      const load = read.readLoad(await ask('queryActivitySummary', { labelId: ride.id.slice(6), sportType: ride.sportType }));
-      ride.intensity = read.rideIntensity(load, ride.minutes);
-    }
-    if (state.cut || ctx.data !== data) return; // inzwischen getrennt oder Daten ersetzt
-    // Erst jetzt eintragen: Bricht der Abruf ab, bleibt alles, wie es war.
-    read.mergeDays(ctx.data, { rhr, sleep, hrv });
-    ctx.data.rides.push(...read.newRides(ctx.data, rides).map(({ id, at, minutes, intensity }) => ({ id, at, minutes, intensity })));
-    if (![rhr, sleep, hrv].some((values) => Object.keys(values).length) && !found.length) throw new Error('keine lesbaren Werte');
-    ctx.commit();
-    await archive(ask, () => state.cut || ctx.data !== data);
-    if (state.cut || ctx.data !== data) return;
-    localStorage.setItem(LAST, String(now));
+    const failed = await health(ctx, ask, activities.health ? HEALTH_UPDATE : HEALTH_DAYS);
+    if (stopped()) return;
+    if (!failed.size) activities.health = true;
+    ctx.refresh();
+    await collect({ store: activities, ask, now: started, months: MONTHS, show, stopped, onMonth: () => ctx.refresh(),
+      save: async () => { const { tours, ...rest } = activities; await saveActivities(rest); await saveTours({ tours, done: {}, complete: activities.complete }); } });
+    if (stopped()) return;
+    const open = activities.list.filter((x) => x.open).length;
+    if (failed.size || open) state.error = `Teilweise abgerufen. Es fehlen: ${[...failed, ...(open ? [`Details zu ${open} ${open === 1 ? 'Einheit' : 'Einheiten'}`] : [])].join(', ')}. Der nächste Abruf versucht es erneut.`;
+    else localStorage.setItem(LAST, String(started));
   } catch (e) { if (!state.cut) state.error = explain(e); } finally {
     state.busy = false; show(''); ctx.refresh();
   }
+}
+
+// Eine Web-App darf im Hintergrund nichts abrufen. Deshalb: beim Öffnen, beim Zurückkehren und regelmäßig, solange sie offen ist.
+export function schedule(ctx) {
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(ctx); });
+  addEventListener('online', () => sync(ctx));
+  setInterval(() => { if (!document.hidden && Date.now() - state.tried >= EVERY) sync(ctx); }, 60000);
 }
 
 export const login = async () => { location.href = await coros.startLogin(location.origin + location.pathname); };
@@ -99,7 +88,7 @@ export async function finish(search) {
 }
 
 export async function disconnect() {
-  localStorage.removeItem(LAST); state.error = ''; state.cut = true;
+  localStorage.removeItem(LAST); state.error = ''; state.cut = true; state.tried = 0;
   return coros.disconnect();
 }
 export const loginError = () => (connected() ? '' : state.error);

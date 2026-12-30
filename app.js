@@ -1,33 +1,38 @@
 import './cycling-core.js';
 import './cycling-ui.js';
 import * as store from './store.js';
-import { demoData } from './demo.js';
+import { demoData, demoActivities } from './demo.js';
 import * as today from './view-today.js';
-import * as training from './view-training.js';
-import * as history from './view-history.js';
-import * as exercises from './view-exercises.js';
+import * as recovery from './view-recovery.js';
+import * as load from './view-load.js';
+import * as strength from './view-strength.js';
 import * as settings from './view-settings.js';
+import { analyse } from './analysis.js';
 import * as coros from './coros-sync.js';
 import { h, longDate } from './dom.js';
 import { route } from './routes.js';
 
 const SUB = {
-  strength: [['training', 'Training'], ['exercises', 'Übungen']],
   ride: [['overview', 'Übersicht'], ['performance', 'Leistung'], ['training', 'Touren'], ['recovery', 'Form'], ['analytics', 'Analyse']],
 };
-const TITLE = { strength: 'Kraft', ride: 'Rad', history: 'Verlauf', more: 'Mehr' };
+const TITLE = { recovery: 'Erholung', load: 'Belastung', strength: 'Kraft', ride: 'Rad', more: 'Mehr' };
 const $ = (id) => document.getElementById(id);
 const stage = $('stage'), root = $('view'), problem = $('problem'), sub = $('sub');
 const demo = new URLSearchParams(location.search).has('demo');
 const now = () => route(location.hash);
 let cycling = null;
 
-const strength = { render: (el, ctx) => (now().view === 'exercises' ? exercises : training).render(el, ctx) };
 const ride = { render: (el) => { el.innerHTML = cycling.slots(now().view); } };
-const VIEWS = { today, strength, ride, history, more: settings };
+const VIEWS = { today, recovery, load, strength, ride, more: settings };
 
+let known = null;
 const ctx = {
-  demo, data: null,
+  demo, data: null, activities: null,
+  // Alle Berechnungen für jetzt. Gilt bis zur nächsten Änderung oder höchstens fünf Minuten.
+  analysis() {
+    if (!known || Date.now() - known.now > 300000) known = analyse({ data: ctx.data, activities: ctx.activities, tours: ctx.activities.tours, lastSync: demo ? Date.now() : coros.lastSync() }, Date.now());
+    return known;
+  },
   wide: () => document.documentElement.clientWidth >= 900,
   render(enter = false) {
     const { area, view } = now(), small = !ctx.wide();
@@ -47,6 +52,7 @@ const ctx = {
   },
   // Speichert sofort; redraw nur, wenn sich mehr als das berührte Feld ändert.
   commit(redraw = false) {
+    known = null;
     if (redraw) ctx.render();
     if (demo) return;
     store.save(ctx.data).then(() => { problem.hidden = true; }, () => {
@@ -56,8 +62,9 @@ const ctx = {
   },
   // Neu zeichnen, ohne eine laufende Eingabe zu stören.
   async refresh() {
+    known = null;
     await cycling.reload();
-    if (!['today', 'history', 'more'].includes(now().area) || busy()) return;
+    if (now().area === 'ride' || busy()) return;
     const y = scrollY; ctx.render(); scrollTo(0, y);
   },
   reloadRides: () => cycling.reload(),
@@ -76,14 +83,14 @@ function header(area) {
   const hello = hour < 5 ? 'Gute Nacht' : hour < 11 ? 'Guten Morgen' : hour < 18 ? 'Guten Tag' : 'Guten Abend';
   const signet = h('div', { class: 'signet' });
   signet.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="#1c0d03" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.5" cy="16" r="3.5"/><circle cx="18.5" cy="16" r="3.5"/><path d="M5.5 16l4-8h6l3 8M9.5 8l4 8H5.5M13.5 16l2-8M8 8h3"/></svg>';
-  $('top').replaceChildren(h('div', { class: 'brand' }, signet, h('div', {}, h('b', {}, 'Cycling OS'), h('small', {}, 'KRAFT UND RAD'))),
+  $('top').replaceChildren(h('div', { class: 'brand' }, signet, h('div', {}, h('b', {}, 'Cycling OS'), h('small', {}, 'STRENGTH & RECOVERY'))),
     h('div', { class: 'greet' }, h('p', { class: 'hello' }, `${hello}${rider.name ? `, ${rider.name}` : ''}`), h('p', {}, longDate(t)), demo && h('span', { class: 'demo-flag' }, 'BEISPIELDATEN')),
-    h('a', { class: 'rider', href: '#more', 'aria-label': 'Fahrerprofil ändern' }, h('i', {}, name[0].toUpperCase()), h('span', {}, h('b', {}, name), h('small', {}, `FTP ${rider.ftp} W, max. ${rider.maxHr} bpm`))),
+    h('a', { class: 'rider', href: '#more', 'aria-label': 'Mehr: Coros, Profil und Einstellungen' }, h('i', {}, name[0].toUpperCase()), h('span', {}, h('b', {}, name), h('small', {}, 'Coros und Einstellungen'))),
     TITLE[area] ? h('h1', { class: 'title' }, TITLE[area]) : '');
   $('top').querySelectorAll('.title').forEach((el) => el.classList.toggle('with-sub', Boolean(SUB[area])));
 }
 
-addEventListener('hashchange', () => { ctx.render(true); scrollTo(0, 0); });
+addEventListener('hashchange', () => { if (!ctx.data) return; ctx.render(true); scrollTo(0, 0); });
 addEventListener('rider', () => header(now().area));
 let shape = '';
 addEventListener('resize', () => {
@@ -96,19 +103,19 @@ addEventListener('resize', () => {
 // Nach längerer Pause sind Prozentwerte und Datum veraltet. Offene Eingaben bleiben unberührt.
 document.addEventListener('visibilitychange', () => {
   if (document.hidden || !ctx.data) return;
-  if (now().area === 'today' && !busy()) ctx.render();
-  coros.sync(ctx);
+  if (now().area !== 'ride' && !busy()) ctx.render();
 });
 
 try {
   // Rückkehr von der Coros-Anmeldung: Code sofort einlösen und aus der Adresse entfernen.
   const search = new URLSearchParams(location.search), back = !demo && (search.has('code') || search.has('error'));
   if (back) { window.history.replaceState(null, '', `${location.pathname}#more`); await coros.finish(`?${search}`); }
-  [ctx.data, cycling] = await Promise.all([demo ? demoData(Date.now()) : store.load(), window.CyclingOS.mount({ embedded: true })]);
+  const [data, saved, archive, mounted] = await Promise.all([demo ? demoData(Date.now()) : store.load(), demo ? demoActivities(Date.now()) : store.loadActivities(), demo ? null : store.loadTours(), window.CyclingOS.mount({ embedded: true })]);
+  ctx.data = data; cycling = mounted; ctx.activities = { ...saved, tours: archive?.tours ?? [] };
   shape = ctx.wide() ? 'wide' : `${document.documentElement.clientWidth}`;
   ctx.render(true);
   if (!demo) navigator.storage?.persist?.().catch(() => {});
-  coros.sync(ctx, back);
+  coros.sync(ctx, back); coros.schedule(ctx);
 } catch {
   problem.textContent = 'Deine Daten konnten nicht geladen werden. Schließe die App und öffne sie erneut.';
   problem.hidden = false;

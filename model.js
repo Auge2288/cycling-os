@@ -1,3 +1,6 @@
+import { kindOf, loadOf, rowsOf, KIND_NAME } from './activities.js';
+import { sharesOf, typicalMix } from './muscle-map.js';
+
 // Ermüdungsmodell. Alle Zahlen sind Startwerte, keine Messungen.
 // Last sagt, wie müde ein Muskel wird. Die Halbwertszeit sagt, wie schnell er sich erholt; jede Einheit hat ihre eigene.
 const HOUR = 3600000;
@@ -18,17 +21,30 @@ const SORE_WINDOW = 5 * DAY; // so lange kann Muskelkater von einer Einheit komm
 const SORE_LIMIT = { 2: 65, 3: 40 }; // höchster Erholungswert bei spürbarem und starkem Muskelkater
 const BODYWEIGHT = ['pull-up', 'push-up'];
 const RIDE_PER_HOUR = { easy: 1, medium: 2, hard: 3.5 };
-const RIDE_SHARE = { quads: 1, glutes: 0.6, hamstrings: 0.3 };
+const RIDE_SHARE = { quads: 1, glutes: 0.6, hamstrings: 0.3, calves: 0.2 };
+// Ausdauer nach Trainingsbelastung von Coros. perSet: so viel Belastung wirkt auf den Muskel wie ein harter Satz.
+const ENDURANCE = {
+  ride: { perSet: 40, share: RIDE_SHARE },
+  walk: { perSet: 60, share: { calves: 0.6, glutes: 0.3, quads: 0.3, hamstrings: 0.2 } },
+  run: { perSet: 40, share: { calves: 1, quads: 0.8, hamstrings: 0.6, glutes: 0.5 } },
+  row: { perSet: 40, share: { upperBack: 0.7, quads: 0.6, glutes: 0.4, hamstrings: 0.4, biceps: 0.4, lowerBack: 0.4 } },
+  swim: { perSet: 40, share: { shoulders: 0.7, upperBack: 0.6, triceps: 0.3 } },
+};
+const SPREAD = [0.6, 1, 1.4]; // Unsicherheit dieser Umrechnung
 
-// "accusative" steht im Rat: "Heute trainieren, unteren Rücken schonen".
+// weight: Anteil am Gesamtwert der muskulären Erholung. Große Muskeln begrenzen das nächste Training stärker.
 export const MUSCLES = {
-  quads: { name: 'Quadrizeps', accusative: 'Quadrizeps', area: 'Beine/Hüfte', halfLife: 24 },
-  hamstrings: { name: 'Beinbeuger', accusative: 'Beinbeuger', area: 'Beine/Hüfte', halfLife: 24 },
-  glutes: { name: 'Gesäß/Hüfte', accusative: 'Gesäß/Hüfte', area: 'Beine/Hüfte', halfLife: 24 },
-  upperBack: { name: 'Oberer Rücken', accusative: 'oberen Rücken', area: 'Rücken', halfLife: 24 },
-  lowerBack: { name: 'Unterer Rücken', accusative: 'unteren Rücken', area: 'Rücken', halfLife: 30 },
-  chest: { name: 'Brust', accusative: 'Brust', area: 'Brust', halfLife: 24 },
-  core: { name: 'Bauch/Hüftbeuger', accusative: 'Bauch', area: 'Bauch', halfLife: 24 },
+  quads: { name: 'Quadrizeps', area: 'Beine/Hüfte', halfLife: 24, weight: 1 },
+  hamstrings: { name: 'Beinbeuger', area: 'Beine/Hüfte', halfLife: 24, weight: 1 },
+  glutes: { name: 'Gesäß/Hüfte', area: 'Beine/Hüfte', halfLife: 24, weight: 1 },
+  calves: { name: 'Waden', area: 'Beine/Hüfte', halfLife: 24, weight: 0.5 },
+  chest: { name: 'Brust', area: 'Brust', halfLife: 24, weight: 1 },
+  upperBack: { name: 'Oberer Rücken', area: 'Rücken', halfLife: 24, weight: 1 },
+  lowerBack: { name: 'Unterer Rücken', area: 'Rücken', halfLife: 30, weight: 0.5 },
+  shoulders: { name: 'Schultern', area: 'Schultern/Arme', halfLife: 24, weight: 0.5 },
+  biceps: { name: 'Bizeps', area: 'Schultern/Arme', halfLife: 24, weight: 0.5 },
+  triceps: { name: 'Trizeps', area: 'Schultern/Arme', halfLife: 24, weight: 0.5 },
+  core: { name: 'Bauch/Rumpf', area: 'Rumpf', halfLife: 24, weight: 0.5 },
 };
 
 const clamp = (v, [min, max]) => Math.min(max, Math.max(min, v));
@@ -42,10 +58,39 @@ export const rirFactor = (rir) => RIR_TIME[rirIndex(rir)];
 export const habitFactor = (perWeek) => (perWeek === null ? 1 : perWeek < 2 ? 1.2 - 0.1 * perWeek : clamp(1 - 0.1 * (perWeek - 3), [0.9, 1]));
 export const overlapFactor = (percent) => 1 + 0.2 * clamp((GREEN - percent) / GREEN, [0, 1]);
 
-// Ein Ereignis ist die Last einer Übung oder Radfahrt auf einen Muskel.
-export function loadEvents({ workouts, rides, exercises }) {
+// Wie fordernd die Einheit für dich war, gemessen an Coros' Belastung je Minute. Wirkt nur leicht:
+// Der Puls sagt beim Krafttraining wenig über den einzelnen Muskel.
+function hardnessReader(activities) {
+  const rate = (x) => { const { value } = loadOf(x); return value === null ? null : value / x.minutes; };
+  const known = activities.filter((x) => kindOf(x.type) === 'strength').map(rate).filter((v) => v > 0).sort((a, b) => a - b);
+  const usual = known.length >= 5 ? known[Math.floor(known.length / 2)] : null;
+  return (x) => { const own = rate(x); return usual && own ? clamp(1 + 0.2 * (own / usual - 1), [0.9, 1.1]) : 1; };
+}
+
+// bound: 0 niedrige, 1 wahrscheinliche, 2 hohe Beteiligung der Muskeln. Je Einheit und Muskel ein Ereignis.
+function activityEvents(activities, bound) {
+  const mix = typicalMix(activities), hardness = hardnessReader(activities);
+  return activities.flatMap((x) => {
+    const kind = kindOf(x.type), sums = {}, add = (id, v) => { sums[id] = (sums[id] ?? 0) + v; };
+    let factor = 1;
+    if (kind === 'strength') {
+      factor = hardness(x);
+      for (const row of rowsOf(x)) {
+        const count = row.count * (row.guessed ? SPREAD[bound] : 1);
+        for (const [id, v] of Object.entries(sharesOf(row.name).shares ?? mix)) add(id, v[bound] * count);
+      }
+    } else if (ENDURANCE[kind]) {
+      const { value } = loadOf(x), { perSet, share } = ENDURANCE[kind];
+      if (value !== null) for (const [id, v] of Object.entries(share)) add(id, (value / perSet) * v * SPREAD[bound]);
+    }
+    return Object.entries(sums).filter(([, v]) => v > 0).map(([muscle, sets]) => ({ at: x.end, muscle, load: sets * factor, label: KIND_NAME[kind], source: kind === 'strength' ? 'strength' : 'ride', sets, id: x.id }));
+  });
+}
+
+// Ein Ereignis ist die Last einer Übung, Einheit oder Radfahrt auf einen Muskel.
+export function loadEvents({ workouts, rides, exercises, activities = [] }, bound = 1) {
   const byId = new Map(exercises.map((e) => [e.id, e]));
-  const events = [];
+  const events = activityEvents(activities, bound);
   for (const workout of workouts) {
     for (const entry of workout.entries) {
       const exercise = byId.get(entry.exerciseId);
@@ -109,40 +154,6 @@ export function dayForm(days) {
   return { state: reduced ? 'reduced' : 'normal' };
 }
 
-// Nennt einen Bereich als Ganzes, wenn alle seine Muskeln betroffen sind.
-function listMuscles(ids) {
-  const names = [];
-  for (const area of new Set(ids.map((id) => MUSCLES[id].area))) {
-    const all = Object.keys(MUSCLES).filter((id) => MUSCLES[id].area === area);
-    const hit = all.filter((id) => ids.includes(id));
-    if (hit.length === all.length) names.push(area);
-    else names.push(...hit.map((id) => MUSCLES[id].accusative));
-  }
-  return names.length > 1 ? `${names.slice(0, -1).join(', ')} und ${names.at(-1)}` : names[0];
-}
-
-const sentence = (text) => `${text[0].toUpperCase()}${text.slice(1)}.`;
-
-export function advice(statuses, form) {
-  const having = (wanted) => Object.keys(MUSCLES).filter((id) => statuses[id] === wanted);
-  const red = having('red');
-  const yellow = having('yellow');
-  if (red.length >= 4) return { headline: 'Heute besser pausieren', detail: '' };
-
-  const hints = [];
-  if (red.length) hints.push(`${listMuscles(red)} auslassen`);
-  let headline;
-  if (having('green').length === 0) {
-    headline = 'Heute nur leicht trainieren';
-  } else {
-    if (yellow.length) hints.push(`${listMuscles(yellow)} schonen`);
-    headline = hints.length ? `Heute trainieren, ${hints.shift()}` : 'Heute alles trainieren';
-  }
-  const details = hints.map(sentence);
-  if (form === 'reduced') details.push('Insgesamt weniger Sätze.');
-  return { headline, detail: details.join(' ') };
-}
-
 const pad = (n) => String(n).padStart(2, '0');
 export const dayKey = (t) => { const d = new Date(t); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 
@@ -195,9 +206,9 @@ function intensityReader(workouts) {
 }
 
 // Geht Trainings, Fahrten und Muskelkater-Checks zeitlich durch und gibt jeder Einheit ihre eigene Halbwertszeit.
-export function buildRecovery(data) {
-  const events = loadEvents(data), clock = recoveryClock(data.days), intensityOf = intensityReader(data.workouts);
-  const firstWorkout = Math.min(...data.workouts.map((w) => w.at));
+export function buildRecovery(data, bound = 1) {
+  const events = loadEvents(data, bound), clock = recoveryClock(data.days), intensityOf = intensityReader(data.workouts);
+  const firstWorkout = Math.min(...events.filter((e) => e.source === 'strength').map((e) => e.at));
   const tracks = Object.fromEntries(Object.keys(MUSCLES).map((id) => [id, { loads: [], fixes: [], state: undefined }]));
 
   const left = (load, track, t, time) => track.fixes.reduce((v, fix) => (fix.at > load.at && fix.at <= t ? v * fix.scale : v),
@@ -235,13 +246,15 @@ export function buildRecovery(data) {
   function addEvent(event) {
     const { muscle: id, at, entry } = event, track = tracks[id];
     const rest = percent(before(track, at)), factors = { overlap: overlapFactor(rest) }, measures = { before: rest };
-    if (entry) {
+    if (event.source === 'strength') {
       measures.sets = events.filter((e) => e.source === 'strength' && e.muscle === id && e.at === at).reduce((sum, e) => sum + e.sets, 0);
-      measures.intensity = intensityOf(entry, at);
-      measures.rir = entry.rir;
       const past = events.filter((e) => e.source === 'strength' && e.muscle === id && e.at < at && e.at >= at - HABIT_WINDOW);
       measures.perWeek = at - firstWorkout >= HABIT_WINDOW ? new Set(past.map((e) => e.at)).size / 4 : null;
-      Object.assign(factors, { volume: volumeFactor(measures.sets), intensity: intensityFactor(measures.intensity), rir: rirFactor(entry.rir), habit: habitFactor(measures.perWeek) });
+      Object.assign(factors, { volume: volumeFactor(measures.sets), habit: habitFactor(measures.perWeek) });
+      if (entry) { // nur frühere Handeinträge kennen RIR und Übung genau
+        measures.intensity = intensityOf(entry, at); measures.rir = entry.rir;
+        Object.assign(factors, { intensity: intensityFactor(measures.intensity), rir: rirFactor(entry.rir) });
+      }
     }
     track.loads.push({ ...event, clock: clock(at), ...timing(id, factors, measures) });
   }
@@ -280,56 +293,32 @@ export function weakestMuscle(muscles) {
     (rank[muscles[b].status] - rank[muscles[a].status] || muscles[b].percent - muscles[a].percent) < 0 ? b : a);
 }
 
-// Alles, was die Oberfläche für "jetzt" braucht.
+// Drei Durchläufe mit niedriger, wahrscheinlicher und hoher Beteiligung. Sie ergeben die Spanne je Muskel.
 export function evaluate(data, now) {
-  const recovery = buildRecovery(data);
+  const recent = { ...data, activities: (data.activities ?? []).filter((x) => x.end > now - 120 * DAY && x.end <= now) };
+  const runs = [0, 1, 2].map((bound) => buildRecovery(recent, bound)), recovery = runs[1];
   const check = data.soreness.find((c) => dayKey(c.at) === dayKey(now)) ?? null;
+  const rangeAt = (id, t) => { const all = runs.map((r) => r.percentAt(id, t)); return { percent: all[1], low: Math.min(...all), high: Math.max(...all) }; };
   const muscles = Object.fromEntries(Object.keys(MUSCLES).map((id) => {
-    const percent = recovery.percentAt(id, now);
-    const soreness = check?.values[id] ?? 0;
-    return [id, { percent, soreness, status: status(percent, soreness) }];
+    const range = rangeAt(id, now), soreness = check?.values[id] ?? 0, greens = runs.map((r) => r.greenAt(id, now));
+    return [id, { ...range, soreness, status: status(range.percent, soreness), greenAt: greens[1], safeAt: Math.max(...greens) }];
   }));
   const days = recentDays(data.days, now);
-  const form = dayForm(days);
-  const statuses = Object.fromEntries(Object.entries(muscles).map(([id, m]) => [id, m.status]));
-  return { recovery, pace: dayPace(days), check, muscles, days, form, advice: advice(statuses, form.state) };
+  return { recovery, rangeAt, pace: dayPace(days), check, muscles, days };
+}
+
+// Gesamtwert der Muskeln, große Muskeln zählen doppelt.
+export function muscularScore(muscles) {
+  const ids = Object.keys(MUSCLES), total = ids.reduce((n, id) => n + MUSCLES[id].weight, 0);
+  const mean = (key) => ids.reduce((n, id) => n + muscles[id][key] * MUSCLES[id].weight, 0) / total;
+  return { percent: mean('percent'), low: mean('low'), high: mean('high') };
 }
 
 // Epley; eine einzelne Wiederholung ist bereits das Maximum.
 export const oneRepMax = ({ weight, reps }) => (reps <= 1 ? weight : weight * (1 + reps / 30));
 
-const entriesOf = (workouts, exerciseId) => [...workouts].sort((a, b) => a.at - b.at)
-  .flatMap((w) => w.entries.filter((e) => e.exerciseId === exerciseId && e.sets.length).map((e) => ({ at: w.at, ...e })));
-
-export const lastEntry = (workouts, exerciseId) => entriesOf(workouts, exerciseId).at(-1) ?? null;
-
-// Bester Satz je Training. Ohne Zusatzgewicht zählen die Wiederholungen.
-export function strengthSeries(workouts, exerciseId) {
-  const entries = entriesOf(workouts, exerciseId);
-  const bodyweight = entries.some((e) => e.sets.some((s) => s.weight === 0));
-  const score = bodyweight ? (s) => s.reps : oneRepMax;
-  return {
-    unit: bodyweight ? 'Wdh.' : 'kg',
-    points: entries.map((e) => {
-      const best = e.sets.reduce((a, b) => (score(b) > score(a) ? b : a));
-      return { at: e.at, value: score(best), weight: best.weight, reps: best.reps };
-    }),
-  };
-}
-
 export function weekStart(t, offset = 0) {
   const d = new Date(t); d.setHours(0, 0, 0, 0);
   d.setDate(d.getDate() - ((d.getDay() + 6) % 7) + offset * 7);
   return d.getTime();
-}
-
-// Sätze je Muskel in einer Woche, Hilfsmuskeln halb, Radfahren als Satz-Äquivalent.
-export function weeklySets(data, start) {
-  const end = weekStart(start, 1);
-  const inWeek = (item) => item.at >= start && item.at < end;
-  // RIR 2 hat das Gewicht 1, so zählt jeder Satz gleich viel.
-  const workouts = data.workouts.filter(inWeek).map((w) => ({ ...w, entries: w.entries.map((e) => ({ ...e, rir: 2 })) }));
-  const totals = Object.fromEntries(Object.keys(MUSCLES).map((id) => [id, { strength: 0, ride: 0 }]));
-  for (const e of loadEvents({ ...data, workouts, rides: data.rides.filter(inWeek) })) totals[e.muscle][e.source] += e.load;
-  return totals;
 }

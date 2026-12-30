@@ -1,7 +1,6 @@
 // Übersetzt die Textantworten von Coros in eigene Werte. Reine Funktionen ohne Netzzugriff.
 // Orte und Strecken stehen in den Antworten, werden hier aber nie übernommen.
-const HOUR = 3600000;
-const RANGE = { hrv: [1, 400], rhr: [20, 200], sleep: [0.1, 24] };
+export const RANGE = { hrv: [1, 400], rhr: [20, 200], sleep: [0.1, 24], score: [1, 100], deep: [0, 100], rem: [0, 100], awake: [0, 720], stress: [1, 100] };
 
 // Coros verpackt den Text zusätzlich als JSON-Zeichenkette.
 export function unwrap(result) {
@@ -23,23 +22,17 @@ export const readSleep = (text) => byDay([...text.matchAll(/^(\d{4}-\d\d-\d\d)$(
 
 export const readHrv = (text) => byDay([...text.matchAll(/^(\d{4}-\d\d-\d\d):\s*\n\s*HRV Avg: (\d+)/gm)].map(([, day, hrv]) => [day, Number(hrv)]));
 
-export const readRides = (text) => text.split(/\n(?=\d+\. )/).slice(1).flatMap((block) => {
-  const end = block.match(/endTimestamp=(\d+)/), time = block.match(/Duration: ([\d:]+)/), id = block.match(/LabelId: (\d+)/), type = block.match(/SportType: (\d+)/);
-  if (!end || !time || !id || !type) return [];
-  const minutes = Math.round(time[1].split(':').reduce((sum, part) => sum * 60 + Number(part), 0) / 60);
-  return minutes >= 1 && minutes <= 1440 ? [{ id: `coros-${id[1]}`, at: Number(end[1]) * 1000, minutes, sportType: Number(type[1]) }] : [];
-});
-
-export const readLoad = (text) => { const load = text.match(/Training Load: (\d+)/); return load ? Number(load[1]) : null; };
-
-// Coros' Trainingsbelastung ist persönlich; 100 je Stunde liegt etwa an der Schwelle. Ohne Wert gilt mittel.
-export function rideIntensity(load, minutes) {
-  if (load === null) return 'medium';
-  const perHour = load / (minutes / 60);
-  return perHour < 55 ? 'easy' : perHour < 100 ? 'medium' : 'hard';
+const nights = (text) => [...text.matchAll(/^(\d{4}-\d\d-\d\d)$([\s\S]*?)(?=^\d{4}-\d\d-\d\d$|(?![\s\S]))/gm)];
+// Schlafwert von Coros, Anteil Tief- und REM-Schlaf in Prozent, Wachzeit in Minuten.
+export function readNights(text) {
+  const pick = (pattern) => byDay(nights(text).map(([, day, block]) => { const m = block.match(pattern); return [day, m ? Number(m[1]) : null]; }));
+  const awake = byDay(nights(text).map(([, day, block]) => { const m = block.match(/^Awake Time: (?:(\d+)h ?)?(?:(\d+) ?min)?/m); return [day, m && (m[1] || m[2]) ? Number(m[1] ?? 0) * 60 + Number(m[2] ?? 0) : null]; }));
+  return { score: pick(/^Sleep Score: (\d+)/m), deep: pick(/^Deep Sleep Ratio: (\d+)%/m), rem: pick(/^REM Ratio: (\d+)%/m), awake };
 }
+export const readStress = (text) => byDay([...text.matchAll(/^--- (\d{4})(\d\d)(\d\d) ---$([\s\S]*?)(?=^--- |(?![\s\S]))/gm)]
+  .map(([, y, m, d, block]) => { const x = block.match(/^Average Stress: (\d+)/m); return [`${y}-${m}-${d}`, x ? Number(x[1]) : null]; }));
 
-// values: { hrv: { Tag: Wert }, rhr, sleep }. "auto" merkt sich, was von Coros stammt; von Hand Eingetragenes bleibt.
+// values: { hrv: { Tag: Wert }, rhr, sleep, … }. "auto" merkt sich, was von Coros stammt; von Hand Eingetragenes bleibt.
 export function mergeDays(data, values) {
   for (const [key, days] of Object.entries(values)) {
     for (const [day, value] of Object.entries(days)) {
@@ -51,11 +44,6 @@ export function mergeDays(data, values) {
       if (!entry.auto?.includes(key)) entry.auto = [...(entry.auto ?? []), key];
     }
   }
-}
-
-// Fahrten, die noch fehlen. Eine von Hand eingetragene Fahrt mit fast gleichem Ende ist dieselbe.
-export function newRides({ rides, ignoredRides = [] }, found) {
-  return found.filter((ride) => !ignoredRides.includes(ride.id) && !rides.some((r) => r.id === ride.id || (!r.id.startsWith('coros-') && Math.abs(r.at - ride.at) <= HOUR / 2)));
 }
 
 // ---- Touren für Cycling OS
@@ -78,3 +66,27 @@ export const readDetails = (text) => known({
   watts: value(text, new RegExp(`^(?:Average|Avg) Power: ${N}`, 'm')), np: value(text, new RegExp(`^(?:Normalized Power|NP)[^:\\n]*: ${N}`, 'm')), maxWatts: value(text, new RegExp(`^Max(?:imum)? Power: ${N}`, 'm')),
   cadence: value(text, new RegExp(`^(?:Average|Avg) Cadence: ${N}`, 'm')), maxCadence: value(text, new RegExp(`^Max(?:imum)? Cadence: ${N}`, 'm')), climb: value(text, new RegExp(`^Elevation Gain[^:\\n]*: ${N}`, 'm')),
 });
+
+// ---- Aktivitäten für Belastung und Muskeln
+export const readActivities = (text) => text.split(/\n(?=\d+\. )/).slice(1).flatMap((block) => {
+  const start = value(block, /startTimestamp=(\d+)/), end = value(block, /endTimestamp=(\d+)/), id = block.match(/LabelId: (\d+)/), type = value(block, /SportType: (\d+)/);
+  const moving = clock(block.match(/Duration: ([\d:]+)/)?.[1]);
+  if (!start || !end || end < start || !id || !type || !moving) return [];
+  return [known({ id: `coros-${id[1]}`, at: start * 1000, end: end * 1000, type, minutes: Math.max(1, Math.round(moving / 60)), km: value(block, new RegExp(`Distance: ${N} km`)),
+    hr: value(block, /Avg HR: (\d+)/), kcal: value(block, new RegExp(`Calories: ${N}`)) })];
+});
+export const readEffort = (text) => known({ load: value(text, /^Training Load: (\d+)/m), aerobic: value(text, /^Aerobic TE: ([\d.]+)/m), anaerobic: value(text, /^Anaerobic TE: ([\d.]+)/m), maxHr: value(text, /^Max(?:imum)? Heart Rate: (\d+)/m) });
+
+// Zeilenarten der Satzliste: 14 Satz, 15 Pause, 16 Summe einer Übung, 17 Pause vor der nächsten Übung.
+export function readSets(text) {
+  let laps;
+  try { laps = JSON.parse(text).lapGroups.flatMap((g) => g.laps); } catch { return null; }
+  const sets = []; let rest = 0;
+  for (const lap of laps) {
+    if (lap.mode === 15 || lap.mode === 17) { rest += lap.time ?? 0; continue; }
+    if (lap.mode !== 14 || lap.exerciseNameKey === 'Rest') continue;
+    sets.push(known({ name: lap.exerciseNameKey ?? null, reps: lap.reps ?? undefined, kg: lap.weight ?? undefined, secs: Math.round(lap.time ?? 0), hr: lap.avgHr ?? undefined, rest: sets.length ? Math.round(rest) : null }));
+    rest = 0;
+  }
+  return sets;
+}

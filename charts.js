@@ -1,18 +1,15 @@
 const HOUR = 3600000, DAY = 24 * HOUR;
 const weekday = new Intl.DateTimeFormat('de-DE', { weekday: 'short' });
 
-// recoveryAt(t) liefert Prozent; gezeigt werden 7 Tage zurück und 3 Tage Prognose.
-export function recoveryChart(container, recoveryAt, now) {
+// rangeAt(t) liefert { percent, low, high }; gezeigt werden 7 Tage zurück und 3 Tage Prognose. Die Fläche ist die Spanne der Schätzung.
+export function recoveryChart(container, rangeAt, now) {
   const W = 326, H = 132, left = 26, bottom = 112, top = 8;
   const start = now - 7 * DAY, end = now + 3 * DAY;
   const x = (t) => left + ((t - start) / (end - start)) * (W - left);
   const y = (p) => bottom - (p / 100) * (bottom - top);
-  const line = (from, to) => {
-    const points = [];
-    for (let t = from; t < to; t += HOUR) points.push(t);
-    points.push(to);
-    return 'M' + points.map((t) => `${x(t).toFixed(1)} ${y(recoveryAt(t)).toFixed(1)}`).join('L');
-  };
+  const times = (from, to) => { const list = []; for (let t = from; t < to; t += 2 * HOUR) list.push(t); return [...list, to]; };
+  const path = (list, key) => list.map((t) => `${x(t).toFixed(1)} ${y(rangeAt(t)[key]).toFixed(1)}`).join('L');
+  const line = (from, to) => `M${path(times(from, to), 'percent')}`, all = times(start, end);
   const zone = (cls, from, to) => `<rect class="zone ${cls}" x="${left}" y="${y(to)}" width="${W - left}" height="${y(from) - y(to)}"/>`;
   const noon = new Date(start); noon.setHours(12, 0, 0, 0);
   const days = [];
@@ -20,14 +17,15 @@ export function recoveryChart(container, recoveryAt, now) {
     if (x(d) < left + 8 || x(d) > W - 8) continue;
     days.push(`<text class="tick" x="${x(d)}" y="128" text-anchor="middle">${weekday.format(d).replace('.', '')}</text>`);
   }
-  container.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Erholung der letzten 7 Tage und Prognose für 3 Tage">
+  container.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Geschätzte Erholung der letzten 7 Tage und Prognose für 3 Tage">
     ${zone('green', 75, 100)}${zone('yellow', 50, 75)}${zone('red', 0, 50)}
     ${[100, 75, 50, 0].map((p) => `<text class="tick" x="${left - 5}" y="${y(p) + 4}" text-anchor="end">${p}</text>`).join('')}
+    <path class="spread" d="M${path(all, 'high')}L${path([...all].reverse(), 'low')}Z"/>
     <path class="line" d="${line(start, now)}"/><path class="line forecast" d="${line(now, end)}"/>
     <path class="now" d="M${x(now)} ${top}V${bottom}"/><path class="mark"/><circle class="dot" r="5"/>
     ${days.join('')}</svg>`;
   const dot = container.querySelector('.dot'), mark = container.querySelector('.mark');
-  const show = (t) => { dot.setAttribute('cx', x(t)); dot.setAttribute('cy', y(recoveryAt(t))); mark.setAttribute('d', `M${x(t)} ${top}V${bottom}`); };
+  const show = (t) => { dot.setAttribute('cx', x(t)); dot.setAttribute('cy', y(rangeAt(t).percent)); mark.setAttribute('d', `M${x(t)} ${top}V${bottom}`); };
   show(now);
   return show;
 }
@@ -72,15 +70,34 @@ export function lineChart(container, points, { label, band, onSelect }) {
   select(points.at(-1));
 }
 
-// rows: [{ name, strength, ride, average }]
-export function weekBars(container, rows) {
-  const W = 326, step = 40, max = Math.max(4, ...rows.map((r) => Math.max(r.strength + r.ride, r.average)));
-  const scale = (v) => (v / max) * (W - 44);
-  const one = (v) => v.toLocaleString('de-DE', { maximumFractionDigits: 1 });
-  container.innerHTML = `<svg viewBox="0 0 ${W} ${rows.length * step}" role="img" aria-label="Sätze je Muskel: ${rows.map((r) => `${r.name} ${one(r.strength + r.ride)}`).join(', ')}">
-    ${rows.map((r, i) => { const y = i * step; return `<text class="bar-name" y="${y + 13}">${r.name}</text>
-      <rect class="bar-back" y="${y + 19}" width="${W - 44}" height="11"/><rect class="bar-strength" y="${y + 19}" width="${scale(r.strength)}" height="11"/>
-      <rect class="bar-ride" x="${scale(r.strength)}" y="${y + 19}" width="${scale(r.ride)}" height="11"/>
-      ${r.average ? `<path class="average" d="M${scale(r.average)} ${y + 16}v17"/>` : ''}
-      <text class="bar-value" x="${W}" y="${y + 30}" text-anchor="end">${one(r.strength + r.ride)}</text>`; }).join('')}</svg>`;
+// Halbkreis von 0 bis 100. value null zeichnet nur die leere Skala.
+export function gauge(container, value, { tone = '', label }) {
+  const r = 78, at = (p) => { const a = Math.PI * (1 - p / 100); return `${(90 + r * Math.cos(a)).toFixed(1)} ${(90 - r * Math.sin(a)).toFixed(1)}`; };
+  const arc = (p) => `M${at(0)}A${r} ${r} 0 0 1 ${at(p)}`;
+  container.innerHTML = `<svg viewBox="0 0 180 96" role="img" aria-label="${label}"><path class="gauge-back" d="${arc(100)}"/>${value === null ? '' : `<path class="gauge ${tone}" d="${arc(Math.max(1, value))}"/>`}
+    <text class="gauge-value" x="90" y="84" text-anchor="middle">${value === null ? '–' : Math.round(value)}</text></svg>`;
+}
+
+// Wert mit empfohlenem Bereich auf einer gemeinsamen Skala.
+export function targetBar(container, value, [low, high], { label }) {
+  const W = 326, max = Math.max(value, high) * 1.15 || 1, x = (v) => (v / max) * W, over = value > high;
+  container.innerHTML = `<svg viewBox="0 0 ${W} 38" role="img" aria-label="${label}"><rect class="bar-back" y="6" width="${W}" height="14" rx="7"/><rect class="target" x="${x(low)}" y="2" width="${x(high) - x(low)}" height="22" rx="5"/>
+    <rect class="${over ? 'bar-over' : 'bar-strength'}" y="6" width="${Math.max(6, x(value))}" height="14" rx="7"/><text class="tick" x="${x(low)}" y="37" text-anchor="middle">${low}</text><text class="tick" x="${x(high)}" y="37" text-anchor="middle">${high}</text></svg>`;
+}
+
+// Säulen je Kalenderwoche, antippbar. items: [{ start, value, current }], band: üblicher Bereich [niedrig, hoch] oder null.
+export function weekColumns(container, items, { label, band, wide, onSelect }) {
+  const W = wide ? 820 : 326, H = wide ? 255 : 170, left = 34, top = 10, bottom = H - 24, step = (W - left) / items.length;
+  const max = Math.max(1, ...items.map((i) => i.value ?? 0), band?.[1] ?? 0) * 1.08, y = (v) => bottom - (v / max) * (bottom - top);
+  const ticks = [0, max / 2, max];
+  container.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="group" aria-label="${label}">
+    ${band ? `<rect class="normal" x="${left}" y="${y(band[1])}" width="${W - left}" height="${y(band[0]) - y(band[1])}"/>` : ''}
+    ${ticks.map((v) => `<path class="grid" d="M${left} ${y(v)}H${W}"/><text class="tick" x="${left - 6}" y="${y(v) + 4}" text-anchor="end">${Math.round(v)}</text>`).join('')}
+    ${items.map((it, i) => { const cx = left + step * (i + 0.5), v = it.value ?? 0, w = Math.min(44, step * 0.62); return `<g class="column ${it.current ? 'current' : ''}" role="button" tabindex="0" data-i="${i}" aria-label="Woche ab ${shortDay.format(it.start)}: ${it.value === null ? 'kein Vergleich' : Math.round(v)}">
+      <rect class="hit" x="${left + step * i}" y="0" width="${step}" height="${H}"/><rect class="bar" x="${cx - w / 2}" y="${y(v)}" width="${w}" height="${Math.max(0, bottom - y(v))}" rx="4"/>
+      ${wide || i % 3 === (items.length - 1) % 3 ? `<text class="tick" x="${cx}" y="${H - 6}" text-anchor="middle">${shortDay.format(it.start)}</text>` : ''}</g>`; }).join('')}</svg>`;
+  const groups = [...container.querySelectorAll('.column')];
+  const select = (i) => { groups.forEach((g, k) => g.classList.toggle('on', k === i)); onSelect(items[i], i); };
+  groups.forEach((g, i) => { g.addEventListener('click', () => select(i)); g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(i); } }); });
+  select(items.length - 1);
 }

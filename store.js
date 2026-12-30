@@ -55,7 +55,10 @@ const extra = async (mode, run) => {
 };
 export const loadTours = () => extra('readonly', (s) => s.get('tours'));
 export const saveTours = (archive) => extra('readwrite', (s) => s.put(archive, 'tours'));
-export const clearCycling = () => extra('readwrite', (s) => { ['tours', 'cycling-files', 'cycling-profile', 'cycling-photo'].forEach((key) => s.delete(key)); });
+// Alle Aktivitäten von Coros. Eigener Schlüssel, weil sie sich jederzeit neu holen lassen und nicht in die Sicherung gehören.
+export const loadActivities = async () => ({ list: [], done: {}, complete: false, ...await extra('readonly', (s) => s.get('activities')) });
+export const saveActivities = (value) => extra('readwrite', (s) => s.put(value, 'activities'));
+export const clearCycling = () => extra('readwrite', (s) => { ['activities', 'tours', 'cycling-files', 'cycling-profile', 'cycling-photo'].forEach((key) => s.delete(key)); });
 
 export async function save(data) {
   const copy = structuredClone(data); // Stand zum Zeitpunkt des Aufrufs
@@ -89,8 +92,8 @@ export function parseBackup(content) {
   const valid = list(raw.exercises, (e) => text(e.id) && text(e.name) && muscles(e.primary) && muscles(e.secondary) && [e.standard, e.perSide, e.archived].every(flag))
     && list(raw.workouts, (w) => isWorkout(w) && w.entries.every((e) => e.rir !== null))
     && list(raw.rides, (r) => text(r.id) && time(r.at) && num(r.minutes, 1, 1440) && ['easy', 'medium', 'hard'].includes(r.intensity))
-    && list(raw.days, (d) => /^\d{4}-\d\d-\d\d$/.test(d.day) && optional(d.hrv, 1, 400) && optional(d.rhr, 20, 200) && optional(d.sleep, 0, 24) && [undefined, 'bad', 'ok', 'good'].includes(d.feel)
-      && (d.auto === undefined || (Array.isArray(d.auto) && d.auto.every((k) => ['hrv', 'rhr', 'sleep'].includes(k)))))
+    && list(raw.days, (d) => /^\d{4}-\d\d-\d\d$/.test(d.day) && optional(d.hrv, 1, 400) && optional(d.rhr, 20, 200) && optional(d.sleep, 0, 24) && optional(d.score, 1, 100) && optional(d.deep, 0, 100) && optional(d.rem, 0, 100) && optional(d.awake, 0, 720) && optional(d.stress, 1, 100) && [undefined, 'bad', 'ok', 'good'].includes(d.feel)
+      && (d.auto === undefined || (Array.isArray(d.auto) && d.auto.every((k) => ['hrv', 'rhr', 'sleep', 'score', 'deep', 'rem', 'awake', 'stress'].includes(k)))))
     && list(raw.soreness, (s) => time(s.at) && s.values && Object.entries(s.values).every(([id, v]) => Object.hasOwn(MUSCLES, id) && [0, 1, 2, 3].includes(v)))
     && time(raw.learningSince) && (raw.active === null || isWorkout(raw.active))
     && (raw.ignoredRides === undefined || (Array.isArray(raw.ignoredRides) && raw.ignoredRides.every(text)));
