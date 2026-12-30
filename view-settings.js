@@ -49,10 +49,16 @@ function coverage({ data, activities }) {
 
 const METHOD = [
   ['Muskeln', 'Jeder Satz verteilt sich auf Muskeln. Kennt die Uhr die Übung, ist die Verteilung eng. Nennt sie nur einen Bereich, rechnet die App mit niedriger, wahrscheinlicher und hoher Beteiligung und zeigt die Spanne. Acht harte Sätze bringen einen Muskel auf 0 %.'],
-  ['Was Coros nicht liefert', 'Wie nah du am Muskelversagen warst, deinen Muskelkater und deine Schwellenleistung auf dem Rad. Jeder Satz gilt deshalb als normal hart, die Schwellenleistung zeigt die App nicht an.'],
+  ['Was Coros nicht liefert', 'Wie nah du am Muskelversagen warst, deinen Muskelkater und deine FTP. Die App rechnet jeden Satz mit 1 bis 2 sauberen Wiederholungen in Reserve. Die FTP trägst du im Fahrerprofil ein.'],
   ['Allgemeine Erholung', 'HRV 35 %, Ruhepuls 20 %, Schlafdauer 20 %, Schlafwert 10 %, Belastung 10 %, Stress 5 %, jeweils gegen deine letzten 28 Tage. Fehlende Werte zählen nicht mit.'],
   ['Belastung', 'Kraft in Sätzen, Ausdauer in Trainingsbelastung von Coros. Beide werden mit deiner üblichen Woche verglichen und dann 60 zu 40 verbunden, nie über Minuten.'],
   ['Trainingsbereitschaft', '60 % Muskeln und 40 % allgemeine Erholung, weil Krafttraining Vorrang hat.'],
+];
+const BASIS = [
+  ['Durch Studien gestützt', 'Je näher ein Satz am Muskelversagen endet, desto länger dauert die Erholung. Zu wenig Schlaf senkt die Leistung. Training nach HRV bringt höchstens einen kleinen Vorteil. Belegt ist jeweils die Richtung, nicht die genaue Zahl in dieser App.'],
+  ['Übliche Faustregel', 'Kraftmaximum aus Gewicht und Wiederholungen, Ausdauerbasis über 42 und 7 Tage, FTP aus 95 % der besten 20 Minuten. Der Bereich von 80 bis 130 % der üblichen Woche ist verbreitet, aber umstritten.'],
+  ['Deine Angabe', '1 bis 2 Wiederholungen in Reserve und deine FTP.'],
+  ['Eigene Annahme', 'Halbwertszeit von 24 Stunden, acht Sätze bis 0 %, Verteilung auf die Muskeln, Grenzen bei 50 und 75 %, alle Gewichtungen, Trainingsbereitschaft und die Empfehlung selbst.'],
 ];
 
 export function render(root, ctx) {
@@ -68,7 +74,7 @@ export function render(root, ctx) {
     } catch (e) { message.textContent = e.message; }
   } });
   root.replaceChildren(corosSection(ctx), rad('profile', [545, 84, 428, 390]),
-    card({ title: 'So wird gerechnet', icon: 'info', at: [988, 84, 427, 971] }, h('p', { class: 'muted' }, 'Alle Rechenwerte sind begründete Annahmen, keine Messungen, und kein medizinischer Rat.'), ...METHOD.flatMap(([title, text]) => [h('h3', { class: 'h2 label' }, title), h('p', { class: 'muted' }, text)]),
+    card({ title: 'So wird gerechnet', icon: 'info', at: [988, 84, 427, 971] }, h('p', { class: 'muted' }, 'Die Ergebnisse sind Schätzungen, keine Messungen, und kein medizinischer Rat. Das Gesamtmodell ist nicht wissenschaftlich geprüft.'), ...[...METHOD, ...BASIS.map(([title, text]) => [`Wie gut belegt: ${title}`, text])].flatMap(([title, text]) => [h('h3', { class: 'h2 label' }, title), h('p', { class: 'muted' }, text)]),
       h('h3', { class: 'h2 label' }, 'Halbwertszeit der Ermüdung'), h('p', { class: 'muted' }, 'So lange dauert es nach einem normalen Training, bis die Hälfte abgebaut ist. Umfang, Häufigkeit, Vorermüdung und Schlaf verändern sie, dein Muskelkater-Check passt sie an.'),
       facts(Object.entries(model.MUSCLES).map(([id, m]) => [m.name, `${number(m.halfLife * factors[id])} h${factors[id] !== 1 ? ` (Start ${m.halfLife} h)` : ''}`])),
       h('button', { type: 'button', class: 'wide', onclick: () => confirmDialog('Gelerntes zurücksetzen?', 'Alle Erholungszeiten beginnen wieder beim Startwert. Trainings bleiben erhalten.', 'Zurücksetzen', () => { ctx.data.learningSince = Date.now(); ctx.commit(true); }) }, 'Gelerntes zurücksetzen'),

@@ -27,10 +27,10 @@ const VIEWS = { today, recovery, load, strength, ride, more: settings };
 
 let known = null;
 const ctx = {
-  demo, data: null, activities: null,
+  demo, data: null, activities: null, ftp: null,
   // Alle Berechnungen für jetzt. Gilt bis zur nächsten Änderung oder höchstens fünf Minuten.
   analysis() {
-    if (!known || Date.now() - known.now > 300000) known = analyse({ data: ctx.data, activities: ctx.activities, tours: ctx.activities.tours, lastSync: demo ? Date.now() : coros.lastSync() }, Date.now());
+    if (!known || Date.now() - known.now > 300000) known = analyse({ data: ctx.data, activities: ctx.activities, tours: ctx.activities.tours, ftp: ctx.ftp, lastSync: demo ? Date.now() : coros.lastSync() }, Date.now());
     return known;
   },
   wide: () => document.documentElement.clientWidth >= 900,
@@ -91,7 +91,14 @@ function header(area) {
 }
 
 addEventListener('hashchange', () => { if (!ctx.data) return; ctx.render(true); scrollTo(0, 0); });
-addEventListener('rider', () => header(now().area));
+// Das Fahrerprofil wurde gespeichert oder neu geladen.
+addEventListener('rider', async () => {
+  header(now().area);
+  const ftp = demo ? null : await store.loadFtp();
+  if (ftp === ctx.ftp) return;
+  ctx.ftp = ftp; known = null;
+  if (now().area === 'today' && !busy()) ctx.render();
+});
 let shape = '';
 addEventListener('resize', () => {
   if (!ctx.data) return;
@@ -110,8 +117,8 @@ try {
   // Rückkehr von der Coros-Anmeldung: Code sofort einlösen und aus der Adresse entfernen.
   const search = new URLSearchParams(location.search), back = !demo && (search.has('code') || search.has('error'));
   if (back) { window.history.replaceState(null, '', `${location.pathname}#more`); await coros.finish(`?${search}`); }
-  const [data, saved, archive, mounted] = await Promise.all([demo ? demoData(Date.now()) : store.load(), demo ? demoActivities(Date.now()) : store.loadActivities(), demo ? null : store.loadTours(), window.CyclingOS.mount({ embedded: true })]);
-  ctx.data = data; cycling = mounted; ctx.activities = { ...saved, tours: archive?.tours ?? [] };
+  const [data, saved, archive, ftp, mounted] = await Promise.all([demo ? demoData(Date.now()) : store.load(), demo ? demoActivities(Date.now()) : store.loadActivities(), demo ? null : store.loadTours(), demo ? null : store.loadFtp(), window.CyclingOS.mount({ embedded: true })]);
+  ctx.data = data; ctx.ftp = ftp; cycling = mounted; ctx.activities = { ...saved, tours: archive?.tours ?? [] };
   shape = ctx.wide() ? 'wide' : `${document.documentElement.clientWidth}`;
   ctx.render(true);
   if (!demo) navigator.storage?.persist?.().catch(() => {});

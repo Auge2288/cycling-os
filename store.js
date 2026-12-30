@@ -54,6 +54,8 @@ const extra = async (mode, run) => {
   });
 };
 export const loadTours = () => extra('readonly', (s) => s.get('tours'));
+// Vom Nutzer eingetragene FTP, sonst null. Die Vorbelegung im Formular ist kein Eintrag.
+export const loadFtp = async () => (await extra('readonly', (s) => s.get('cycling-profile')))?.ftp ?? null;
 export const saveTours = (archive) => extra('readwrite', (s) => s.put(archive, 'tours'));
 // Alle Aktivitäten von Coros. Eigener Schlüssel, weil sie sich jederzeit neu holen lassen und nicht in die Sicherung gehören.
 export const loadActivities = async () => ({ list: [], done: {}, complete: false, ...await extra('readonly', (s) => s.get('activities')) });

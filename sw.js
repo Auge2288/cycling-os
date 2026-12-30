@@ -1,5 +1,5 @@
 // Bei jeder Veröffentlichung erhöhen, damit alle Dateien gemeinsam aktualisiert werden.
-const CACHE = 'kraft-app-14';
+const CACHE = 'kraft-app-15';
 const FILES = ['./', 'index.html', 'cycling.html', 'cycling.css', 'cycling-core.js', 'cycling-ui.js', 'styles.css', 'app.js', 'routes.js', 'body.js', 'body3d.js', 'body.bin', 'body.json', 'stage.js', 'charts.js', 'coros.js', 'coros-data.js', 'coros-sync.js', 'demo.js', 'dom.js', 'exercises.js', 'model.js', 'store.js', 'activities.js', 'analysis.js', 'coach.js', 'coros-import.js', 'load.js', 'muscle-map.js', 'readiness.js', 'status.js',
   'view-today.js', 'view-recovery.js', 'view-load.js', 'view-strength.js', 'view-settings.js', 'view-parts.js', 'manifest.webmanifest', 'torq-180.png', 'torq-512.png'];
 

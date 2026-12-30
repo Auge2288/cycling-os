@@ -1,7 +1,7 @@
 // Trainingsstatus: Kraft und Ausdauer getrennt, dazu ein gemeinsames Urteil. Kraft wiegt stärker.
 import { countSets, kindOf, loadOf } from './activities.js';
 import { sharesOf, setName } from './muscle-map.js';
-import { oneRepMax } from './model.js';
+import { oneRepMax, RESERVE } from './model.js';
 import { entries, sumBetween } from './load.js';
 
 const DAY = 86400000;
@@ -13,7 +13,7 @@ export function lifts(activities) {
   const found = new Map();
   for (const { sets, end } of activities) for (const row of countSets(sets)) {
     if (!row.kg || !row.reps || row.reps > 15 || row.guessed || sharesOf(row.name).kind !== 'exercise') continue;
-    const value = oneRepMax({ weight: row.kg, reps: row.reps }), points = found.get(row.name) ?? found.set(row.name, []).get(row.name), last = points.at(-1);
+    const value = oneRepMax({ weight: row.kg, reps: row.reps + RESERVE }), points = found.get(row.name) ?? found.set(row.name, []).get(row.name), last = points.at(-1);
     if (last?.at !== end) points.push({ at: end, value, weight: row.kg, reps: row.reps }); else if (value > last.value) Object.assign(last, { value, weight: row.kg, reps: row.reps });
   }
   return [...found].map(([id, points]) => ({ id, name: setName(id), points: points.sort((a, b) => a.at - b.at) })).filter((x) => x.points.length).sort((a, b) => b.points.length - a.points.length);
@@ -53,8 +53,9 @@ export function efficiency(tours, now) {
   return null;
 }
 
-export function enduranceStatus(activities, tours, now) {
-  const list = activities.filter((x) => kindOf(x.type) !== 'strength' && x.end <= now), base = { threshold: null, efficiency: efficiency(tours, now) };
+// ftp: im Fahrerprofil eingetragen, null ohne Eintrag. Coros liefert sie nicht.
+export function enduranceStatus(activities, tours, now, ftp = null) {
+  const list = activities.filter((x) => kindOf(x.type) !== 'strength' && x.end <= now), base = { threshold: ftp, efficiency: efficiency(tours, now) };
   if (!list.length) return { ...base, level: 'none', hint: 'Sobald Ausdauereinheiten von Coros da sind, entsteht hier dein Status.' };
   const loads = {}, key = (t) => new Date(t).setHours(12, 0, 0, 0);
   for (const x of list) loads[key(x.end)] = (loads[key(x.end)] ?? 0) + (loadOf(x).value ?? 0);

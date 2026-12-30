@@ -8,13 +8,13 @@ import { coach, noAdvice } from './coach.js';
 
 const MUSCULAR = 0.6; // Kraft hat Vorrang, deshalb zählen die Muskeln mehr als die allgemeine Erholung
 
-export function analyse({ data, activities, tours, lastSync = null }, now) {
+export function analyse({ data, activities, tours, ftp = null, lastSync = null }, now) {
   const source = mergeSources(data, activities.list), list = entries(source), past = list.filter((e) => e.at <= now), trained = past.length > 0 || data.soreness.length > 0;
   const state = evaluate(source, now), muscular = muscularScore(state.muscles);
   const general = readiness(data.days, now, loadState(list, now).total.index), load = loadState(list, now, general.score);
   const known = [trained && [muscular.percent, MUSCULAR], general.score !== null && [general.score, 1 - MUSCULAR]].filter(Boolean), weight = known.reduce((n, [, w]) => n + w, 0);
   const score = trained ? known.reduce((n, [v, w]) => n + v * w, 0) / weight : null;
-  const strength = strengthStatus(source, load, state.muscles, now), endurance = enduranceStatus(source.activities, tours, now);
+  const strength = strengthStatus(source, load, state.muscles, now), endurance = enduranceStatus(source.activities, tours, now, ftp);
   const trainedToday = past.some((e) => e.kind === 'strength' && dayKey(e.at) === dayKey(now));
   return {
     now, source, list, ...state, muscular, trained, general, load, strength, endurance, overall: overallStatus(strength, endurance, load),

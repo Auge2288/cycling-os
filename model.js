@@ -13,6 +13,11 @@ const FACTOR_MIN = 0.6;
 const FACTOR_MAX = 1.6;
 const RIR_LOAD = [1.3, 1.15, 1, 0.85, 0.7, 0.5];
 const RIR_TIME = [1.2, 1.1, 1, 0.93, 0.87, 0.8];
+// Angabe des Nutzers: In jedem Satz bleiben 1 bis 2 saubere Wiederholungen übrig. Coros misst das nicht.
+// Reihenfolge wie bei bound: niedrige, wahrscheinliche, hohe Ermüdung, also 2, 1,5 und 1 in Reserve.
+export const RESERVE = 1.5;
+const between = (table) => [table[2], (table[1] + table[2]) / 2, table[1]];
+const RESERVE_LOAD = between(RIR_LOAD), RESERVE_TIME = between(RIR_TIME);
 const SESSION_RANGE = [0.7, 1.5]; // alle Trainingsfaktoren zusammen
 const TOTAL_RANGE = [0.5, 2]; // mit Gelerntem
 const MAX_WINDOW = 56 * DAY; // so lange gilt ein bester Satz als aktuelles Maximum
@@ -74,7 +79,7 @@ function activityEvents(activities, bound) {
     const kind = kindOf(x.type), sums = {}, add = (id, v) => { sums[id] = (sums[id] ?? 0) + v; };
     let factor = 1;
     if (kind === 'strength') {
-      factor = hardness(x);
+      factor = hardness(x) * RESERVE_LOAD[bound];
       for (const row of rowsOf(x)) {
         const count = row.count * (row.guessed ? SPREAD[bound] : 1);
         for (const [id, v] of Object.entries(sharesOf(row.name).shares ?? mix)) add(id, v[bound] * count);
@@ -251,7 +256,7 @@ export function buildRecovery(data, bound = 1) {
       const past = events.filter((e) => e.source === 'strength' && e.muscle === id && e.at < at && e.at >= at - HABIT_WINDOW);
       measures.perWeek = at - firstWorkout >= HABIT_WINDOW ? new Set(past.map((e) => e.at)).size / 4 : null;
       Object.assign(factors, { volume: volumeFactor(measures.sets), habit: habitFactor(measures.perWeek) });
-      if (entry) { // nur frühere Handeinträge kennen RIR und Übung genau
+      if (!entry) { measures.rir = RESERVE; factors.rir = RESERVE_TIME[bound]; } else { // frühere Handeinträge haben ihren eigenen Wert
         measures.intensity = intensityOf(entry, at); measures.rir = entry.rir;
         Object.assign(factors, { intensity: intensityFactor(measures.intensity), rir: rirFactor(entry.rir) });
       }

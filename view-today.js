@@ -61,7 +61,9 @@ function strength({ strength: s }) {
     s.level !== 'none' && facts([['Trainings pro Woche', number(s.perWeek)], ['Sätze gegenüber den 4 Wochen davor', change(s.change)], ['Wochen mit Training', `${s.active} von 8`], ['Erholte Muskelgruppen', `${s.recovered} von 11`]]), h('a', { class: 'more-link', href: '#strength' }, 'Krafttraining ansehen'));
 }
 
+export const ftpText = (ftp) => (ftp === null ? 'noch nicht eingetragen' : `${ftp} W, von dir eingetragen`);
+
 function endurance({ endurance: e, overall }) {
   return card({ title: 'Ausdauerstatus', icon: 'bike', at: [1000, 750, 415, 305], head: h('span', { class: `strong ${TONE[e.level]}` }, LEVELS[e.level]) }, h('p', {}, e.hint),
-    e.level !== 'none' && facts([['Ausdauerbasis', e.change === null ? change(null) : `${change(e.change)} in 4 Wochen`], e.efficiency && [e.efficiency.kind === 'power' ? 'Leistung je Herzschlag' : 'Tempo je Herzschlag', change(e.efficiency.change)], ['Schwellenleistung', 'liefert Coros nicht'], ['Gesamtstatus', overall.text]]), h('a', { class: 'more-link', href: '#ride' }, 'Radfahren ansehen'));
+    e.level !== 'none' && facts([['Ausdauerbasis', e.change === null ? change(null) : `${change(e.change)} in 4 Wochen`], e.efficiency && [e.efficiency.kind === 'power' ? 'Leistung je Herzschlag' : 'Tempo je Herzschlag', change(e.efficiency.change)], ['FTP', ftpText(e.threshold)], ['Gesamtstatus', overall.text]]), h('a', { class: 'more-link', href: '#ride' }, 'Radfahren ansehen'));
 }
