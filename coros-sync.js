@@ -1,10 +1,10 @@
 // Hält die App mit Coros aktuell: Gesundheitswerte und alle Aktivitäten. Jeder Teil wird einzeln geholt und sofort gespeichert.
 import * as coros from './coros.js';
 import * as read from './coros-data.js';
-import { collect } from './coros-import.js';
+import { collect, fetchRecords } from './coros-import.js';
 import { dayKey } from './model.js';
 import { dayName } from './dom.js';
-import { saveActivities, saveTours } from './store.js';
+import { saveActivities, saveRecords, saveTours } from './store.js';
 
 const LAST = 'coros-last'; // letzter vollständiger Abruf; gehört zur Verbindung dieses Geräts, nicht in die Sicherung
 const PAUSE = 2 * 60000; // beim Öffnen und Zurückkehren
@@ -61,6 +61,8 @@ export async function sync(ctx, force = false) {
     const failed = await health(ctx, ask, activities.health ? HEALTH_UPDATE : HEALTH_DAYS);
     if (stopped()) return;
     if (!failed.size) activities.health = true;
+    await fetchRecords(ask, async (records) => { if (!stopped()) await saveRecords(records); });
+    if (stopped()) return;
     ctx.refresh();
     await collect({ store: activities, ask, now: started, months: MONTHS, show, stopped, onMonth: () => ctx.refresh(),
       save: async () => { const { tours, ...rest } = activities; await saveActivities(rest); await saveTours({ tours, done: {}, complete: activities.complete }); } });

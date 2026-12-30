@@ -396,6 +396,49 @@ window.CyclingOS = (() => {
     if (total < 3600) return { reason: tours.some((t) => t.watts) ? 'Für Zeit in Zonen braucht es Watt im Sekundentakt. Deine Daten enthalten nur Durchschnittswerte.' : 'Deine Touren enthalten keine Leistungswerte. Dafür brauchst du einen Leistungsmesser.' };
     return { seconds: list, total, count: usable.length };
   }
+  // ---- Leistungswerte und Bestwerte. ftp ist null, solange keine eingetragen ist.
+  const LONG = 20 * 60; // kürzere Touren ergeben keine vergleichbare Durchschnittsleistung
+  const powerOf = (t, ftp) => ({ intensity: ftp && t.np ? t.np / ftp : null, even: t.np && t.watts ? t.np / t.watts : null, kj: t.watts ? t.watts * seconds(t) / 1000 : null, beat: t.hr && t.watts ? (t.np ?? t.watts) / t.hr : null });
+  // Mittel nach Fahrzeit gewichtet; Touren ohne den Wert zählen nicht mit.
+  function weighted(list, get) { const own = list.filter((t) => get(t) != null); return own.length ? sum(own.map((t) => get(t) * seconds(t))) / sum(own.map(seconds)) : null; }
+  function power(tours, ftp, now) {
+    const all = tours.filter((t) => t.watts);
+    if (!all.length) return null;
+    const of = (list) => ({ count: list.length, watts: weighted(list, (t) => t.watts), np: weighted(list, (t) => t.np), intensity: weighted(list, (t) => powerOf(t, ftp).intensity), even: weighted(list, (t) => powerOf(t, ftp).even),
+      beat: weighted(list, (t) => powerOf(t, ftp).beat), kj: list.length ? sum(list.map((t) => powerOf(t, ftp).kj)) : null });
+    const between = (from, to) => all.filter((t) => t.at > shift(now, -from) && t.at <= shift(now, -to)), recent = of(between(90, 0)), before = of(between(180, 90));
+    const enough = recent.count >= 3 && before.count >= 3;
+    const change = Object.fromEntries(['watts', 'np', 'intensity', 'even', 'beat', 'kj'].map((k) => [k, enough && recent[k] !== null && before[k] ? 100 * (recent[k] / before[k] - 1) : null]));
+    const months = [];
+    for (let i = 11; i >= 0; i--) {
+      const d = new Date(now), from = new Date(d.getFullYear(), d.getMonth() - i, 1).getTime(), to = new Date(d.getFullYear(), d.getMonth() - i + 1, 1).getTime(), own = all.filter((t) => t.at >= from && t.at < to && t.hr);
+      months.push({ at: from, value: weighted(own, (t) => powerOf(t, ftp).beat), count: own.length });
+    }
+    return { now: recent, before, change, months, list: [...all].sort((a, b) => b.at - a.at) };
+  }
+  // Bestleistungen über feste Zeiten. Coros nennt sie; aus Dateien kennt die App nur die besten 20 Minuten.
+  function curve(tours, records) {
+    const points = [...(records?.power ?? [])], file = tours.reduce((top, t) => (t.best20 > (top?.best20 ?? 0) ? t : top), null), known = points.findIndex((p) => p.secs === 1200);
+    if (file && !(known >= 0 && points[known].watts >= file.best20)) { if (known >= 0) points.splice(known, 1); points.push({ secs: 1200, watts: Math.round(file.best20), at: file.at }); }
+    points.sort((a, b) => a.secs - b.secs);
+    const twenty = points.find((p) => p.secs === 1200);
+    return { points, ftp: twenty ? { watts: Math.round(twenty.watts * 0.95), at: twenty.at } : null };
+  }
+  function bests(tours, ftp, records, now) {
+    const list = [], top = (id, own, get) => { const best = own.reduce((a, t) => (get(t) > (a ? get(a) : 0) ? t : a), null); if (best) list.push({ id, value: get(best), at: best.at, tour: best }); };
+    const watts = tours.filter((t) => t.watts), long = watts.filter((t) => seconds(t) >= LONG);
+    top('watts', long, (t) => t.watts); top('np', long, (t) => t.np ?? 0); top('kj', watts, (t) => powerOf(t, ftp).kj); if (ftp) top('load', watts, (t) => load(t, { ftp }).value);
+    for (const x of records?.fast ?? []) list.push({ id: `fast${x.km}`, value: x.secs, at: x.at });
+    for (const [id, get] of [['long', (t) => t.km ?? 0], ['climb', (t) => t.climb ?? 0]]) {
+      top(id, tours, get);
+      const own = list.find((x) => x.id === id), known = records?.[id];
+      if (known && known.value > (own?.value ?? 0) + 0.05) { if (own) list.splice(list.indexOf(own), 1); list.push({ id, ...known }); }
+    }
+    const weeks = new Map(); for (const t of tours) if (t.km) { const d = new Date(midnight(t.at)); d.setDate(d.getDate() - (d.getDay() + 6) % 7); weeks.set(d.getTime(), (weeks.get(d.getTime()) ?? 0) + t.km); }
+    const week = [...weeks].reduce((a, b) => (b[1] > (a?.[1] ?? 0) ? b : a), null); if (week) list.push({ id: 'week', value: week[1], at: week[0] });
+    return list.map((x) => ({ ...x, fresh: x.at > shift(now, -30) }));
+  }
+
   // Höhere Werte aus Touren werden nur vorgeschlagen, nie übernommen.
   function suggest(tours, profile, now) {
     const recent = tours.filter((t) => t.at > now - 90 * DAY), best = Math.max(0, ...recent.map((t) => t.best20 ?? 0)), ftp = Math.round(best * 0.95);
@@ -427,6 +470,7 @@ window.CyclingOS = (() => {
     }
     return tours;
   }
+  const demoRecords = (now) => ({ power: [[60, 520, 40], [300, 335, 75], [600, 300, 20], [1200, 270, 51], [1800, 256, 51], [3600, 238, 96]].map(([secs, watts, days]) => ({ secs, watts, at: shift(now, -days) })), fast: [{ km: 20, secs: 2050, at: shift(now, -12) }, { km: 50, secs: 5700, at: shift(now, -82) }] });
 
-  return { DAY, HOUR, sum, mean, midnight, shift, toNumber, toSeconds, toDate, isRide, parseCsv, parseJson, parseGpx, parseFit, dedupe, check, seconds, load, effort, course, formScore, pulse, riegel, ghost, ZONES, zones, suggest, demoTours };
+  return { powerOf, power, curve, bests, demoRecords, DAY, HOUR, sum, mean, midnight, shift, toNumber, toSeconds, toDate, isRide, parseCsv, parseJson, parseGpx, parseFit, dedupe, check, seconds, load, effort, course, formScore, pulse, riegel, ghost, ZONES, zones, suggest, demoTours };
 })();

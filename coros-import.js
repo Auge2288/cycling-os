@@ -10,6 +10,14 @@ const compact = (d) => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDat
 // Fehler, die den ganzen Abruf betreffen. Alles andere gilt nur für die eine Einheit.
 const fatal = (e) => e.code === 'login' || e instanceof TypeError || e.name === 'TimeoutError';
 
+// Rekorde sind ein Zusatz: Lehnt Coros ab oder kommt nichts Lesbares, bleiben die alten stehen.
+export async function fetchRecords(ask, save) {
+  let text = '';
+  try { text = await ask('queryPersonalRecords', { sport: 'cycle' }); } catch (e) { if (fatal(e)) throw e; }
+  const records = read.readRecords(text);
+  if (records) await save(records);
+}
+
 export async function collect({ store, ask, save, now, show, stopped, months, onMonth = () => {} }) {
   // Mehr als 100 Treffer liefert eine Abfrage nicht zuverlässig, deshalb den Zeitraum halbieren.
   const between = async (from, to) => {

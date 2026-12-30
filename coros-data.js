@@ -67,6 +67,16 @@ export const readDetails = (text) => known({
   cadence: value(text, new RegExp(`^(?:Average|Avg) Cadence: ${N}`, 'm')), maxCadence: value(text, new RegExp(`^Max(?:imum)? Cadence: ${N}`, 'm')), climb: value(text, new RegExp(`^Elevation Gain[^:\\n]*: ${N}`, 'm')),
 });
 
+// Persönliche Rekorde beim Radfahren. Aktivitätsnummern werden nicht übernommen. null heißt: nichts Lesbares.
+export function readRecords(text) {
+  const dated = (pattern, make) => [...text.matchAll(pattern)].map((m) => ({ ...make(m), at: new Date(`${m.at(-1)}T12:00`).getTime() }));
+  const num = (v) => Number(v.replaceAll(',', '')), D = '[^\\n(]*\\((\\d{4}-\\d\\d-\\d\\d)', line = (body) => new RegExp(`^${body}${D}`, 'gm');
+  const power = dated(line('(\\d+) s power: (\\d+) W'), (m) => ({ secs: Number(m[1]), watts: Number(m[2]) })).filter((x) => x.watts >= 1 && x.watts <= 2500).sort((a, b) => a.secs - b.secs);
+  const fast = dated(line('Fastest (\\d+) km: ([\\d:]+)'), (m) => ({ km: Number(m[1]), secs: clock(m[2]) })).filter((x) => x.secs > 0).sort((a, b) => a.km - b.km);
+  const [long] = dated(line(`Longest ride: ${N} km`), (m) => ({ value: num(m[1]) })), [climb] = dated(line(`Biggest climb: ${N} m`), (m) => ({ value: num(m[1]) }));
+  return power.length || fast.length || long || climb ? known({ power, fast, long, climb }) : null;
+}
+
 // ---- Aktivitäten für Belastung und Muskeln
 export const readActivities = (text) => text.split(/\n(?=\d+\. )/).slice(1).flatMap((block) => {
   const start = value(block, /startTimestamp=(\d+)/), end = value(block, /endTimestamp=(\d+)/), id = block.match(/LabelId: (\d+)/), type = value(block, /SportType: (\d+)/);

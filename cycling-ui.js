@@ -31,7 +31,9 @@ window.CyclingOS.mount = async ({ embedded = false } = {}) => {
   const read = (key) => idb('readonly', (s) => s.get(key)).catch(() => undefined);
   const write = (key, value) => idb('readwrite', (s) => (value === undefined ? s.delete(key) : s.put(value, key))).catch(() => say('Speichern hat nicht geklappt. Bis zum Schließen bleibt alles sichtbar.', true));
 
-  const state = { view: 'overview', now: Date.now(), profile: { name: '', ftp: 250, maxHr: 183 }, files: [], archive: null, photo: null, week: null, picked: null, last: null };
+  const DEFAULTS = { name: '', ftp: 250, maxHr: 183 };
+  // ftp: nur ein wirklich eingetragener Wert, sonst null. profile.ftp enthält dann die Vorbelegung.
+  const state = { view: 'overview', now: Date.now(), profile: DEFAULTS, ftp: null, records: null, files: [], archive: null, photo: null, week: null, picked: null, last: null };
   const forceDemo = new URLSearchParams(location.search).has('demo');
   let D = null; // alles Berechnete
 
@@ -42,10 +44,11 @@ window.CyclingOS.mount = async ({ embedded = false } = {}) => {
     if (demo) raw = os.demoTours(now);
     const checked = os.check(raw, now), { tours, removed } = os.dedupe(checked.tours);
     const year = tours.filter((t) => t.at > os.shift(now, -365)), course = os.course(tours, profile, now), loads = new Map(tours.map((t) => [t.id, os.load(t, profile)]));
+    const ftp = demo ? profile.ftp : state.ftp, records = demo ? os.demoRecords(now) : state.records;
     const pulse = os.pulse(year, now), mix = os.sum(year.map((t) => (['np', 'watts'].includes(loads.get(t.id).kind) ? 1 : 0)));
     const basis = !year.length ? '' : mix === year.length ? 'TSS aus Leistung' : mix ? 'Gemischt aus Watt und Puls, nur grob vergleichbar' : year.some((t) => t.hr) ? 'Vereinfachte Belastung aus Puls' : 'Vereinfachte Belastung aus Fahrzeit';
     const guessed = year.some((t) => loads.get(t.id).kind === 'watts');
-    D = { demo, tours, year, removed, issues: checked.issues, course, loads, pulse, mixed: mix > 0 && mix < year.length, basis: basis + (guessed && mix ? ', teils aus Durchschnittsleistung geschätzt' : ''), ghost: os.ghost(tours, now), zones: os.zones(year, profile), byPower: year.filter((t) => t.watts).length >= Math.max(3, year.length * 0.3), tip: os.suggest(tours, profile, now) };
+    D = { ftp, power: os.power(tours, ftp, now), curve: os.curve(tours, records), bests: os.bests(tours, ftp, records, now), demo, tours, year, removed, issues: checked.issues, course, loads, pulse, mixed: mix > 0 && mix < year.length, basis: basis + (guessed && mix ? ', teils aus Durchschnittsleistung geschätzt' : ''), ghost: os.ghost(tours, now), zones: os.zones(year, profile), byPower: year.filter((t) => t.watts).length >= Math.max(3, year.length * 0.3), tip: os.suggest(tours, profile, now) };
     if (!tours.some((t) => t.id === state.picked)) state.picked = mobile() ? null : pulse?.top?.id ?? null; // am Handy würde der Hinweis die Sterne verdecken
     if (state.week === null) state.week = 0;
     const start = weekStart(0), latest = tours.at(-1);
@@ -108,6 +111,38 @@ window.CyclingOS.mount = async ({ embedded = false } = {}) => {
         <text x="${c}" y="${c - 6}" text-anchor="middle" fill="#fff1dc" font-size="${wide ? 46 : 42}" font-weight="300" letter-spacing="-1.500">${ahead ? '−' : '+'}${ms(g.diff)}</text><text x="${c}" y="${c + 18}" text-anchor="middle" class="tick" font-size="13">min auf 20 km</text><text x="${c}" y="${c + 38}" text-anchor="middle" fill="${ahead ? AMBER : C.easy}" font-size="14" font-weight="600">${f(Math.abs(g.percent), 1)} % ${ahead ? 'schneller' : 'langsamer'}</text></svg>
         <div class="stack" style="width:100%"><div class="row"><span class="stat"><b class="n">${ms(g.now)}</b><span class="u" style="color:#ff9b68">Heute</span></span><span class="stat" style="text-align:right"><b class="n">${ms(g.before)}</b><span class="u" style="color:${C.easy}">Vor 12 Monaten</span></span></div>
         <p style="font-weight:600">${ahead ? 'Fortschritt' : 'Rückgang'} gegenüber dem Vorjahr</p><p class="why">Grobe Schätzung aus je drei schnellen Touren in 8 Wochen, umgerechnet nach Riegel. Strecke, Wind und Höhenprofil verändern das Ergebnis.</p></div></div>`;
+    } },
+    curve: { title: 'Leistungskurve', icon: 'form', head: () => 'Bestwerte', body(w, h) {
+      const { points, ftp } = D.curve, name = (s) => `${f(s / 60)} min`;
+      if (!points.length) return empty(embedded ? 'Coros hat noch keine Leistungsrekorde geliefert. Sie kommen mit dem nächsten Abruf, wenn du mit Leistungsmesser gefahren bist.' : 'Dafür braucht es Dateien mit Watt im Sekundentakt oder den Abruf von Coros in der App.');
+      const H = Math.max(120, h - 32 - points.length * 29 - 46), low = Math.min(...points.map((p) => p.watts), D.ftp ?? Infinity) * 0.85, high = Math.max(...points.map((p) => p.watts), D.ftp ?? 0) * 1.08, a = Math.log(points[0].secs), b = Math.log(points.at(-1).secs);
+      const x = (s) => (b > a ? 20 + (Math.log(s) - a) / (b - a) * (w - 40) : w / 2), y = (v) => H - 20 - (v - low) / (high - low) * (H - 34), line = smooth(points.map((p) => [x(p.secs), y(p.watts)]));
+      return `<svg width="${w}" height="${H}" role="img" aria-label="Beste Leistung über ${points.map((p) => `${name(p.secs)}: ${f(p.watts)} Watt`).join(', ')}"><defs><linearGradient id="fall" x2="0" y2="1"><stop stop-color="${ORANGE}" stop-opacity=".34"/><stop offset="1" stop-color="${ORANGE}" stop-opacity="0"/></linearGradient></defs>
+        ${points.length > 1 ? `<path d="${line}L${x(points.at(-1).secs)} ${H - 18}L${x(points[0].secs)} ${H - 18}Z" fill="url(#fall)"/><path d="${line}" fill="none" stroke="${AMBER}" stroke-width="2.500" stroke-linecap="round" style="filter:drop-shadow(0 0 6px ${AMBER})"/>` : ''}
+        ${D.ftp ? `<path d="M0 ${y(D.ftp)}H${w}" stroke="#fff1dc" stroke-dasharray="3 5" opacity=".6"/><text class="tick" x="0" y="${y(D.ftp) + 14}">FTP</text>` : ''}
+        ${points.map((p) => `<circle cx="${x(p.secs)}" cy="${y(p.watts)}" r="4" fill="#fff1dc"/><text class="tick" x="${x(p.secs)}" y="${H - 3}" text-anchor="middle">${f(p.secs / 60)}</text>`).join('')}</svg>
+        <table class="tight"><thead><tr><th>Dauer</th><th>Watt</th><th>% der FTP</th><th>Datum</th></tr></thead><tbody>${points.map((p) => `<tr><td>${name(p.secs)}</td><td><b>${f(p.watts)}</b></td><td>${D.ftp ? f(p.watts / D.ftp * 100) : '–'}</td><td>${full(p.at)}</td></tr>`).join('')}</tbody></table>
+        <p class="why" style="margin-top:8px">${ftp ? `FTP aus 20 Minuten: ${f(ftp.watts)} W, vom ${full(ftp.at)}. Eine Faustregel, die App übernimmt sie nicht.` : ''}${D.ftp ? '' : ' Deine FTP trägst du im Fahrerprofil ein.'}</p>`;
+    } },
+    watts: { title: 'Leistungswerte', icon: 'zone', head: () => '90 Tage, davor 90', body(w, h) {
+      const p = D.power; if (!p) return empty('Deine Touren enthalten keine Leistungswerte. Dafür brauchst du einen Leistungsmesser.');
+      const rows = [['Ø Leistung, W', 'watts', 0], ['Normalized Power, W', 'np', 0], ['Intensität, NP / FTP', 'intensity', 2], ['Gleichmäßigkeit, NP\u00a0/\u00a0Ø', 'even', 2], ['Watt je Herzschlag', 'beat', 2], ['Arbeit gesamt, kJ', 'kj', 0]], show = (v, d) => (v === null ? '–' : f(v, d));
+      const known = p.months.map((m, i) => ({ ...m, i })).filter((m) => m.value !== null), H = Math.max(90, h - 32 - rows.length * 31 - 58), lo = Math.min(...known.map((m) => m.value)), hi = Math.max(...known.map((m) => m.value)), x = (i) => 12 + i / 11 * (w - 24), y = (v) => (hi > lo ? H - 24 - (v - lo) / (hi - lo) * (H - 46) : H / 2);
+      const chart = known.length > 1 ? `<p class="u" style="margin-top:8px">Watt je Herzschlag nach Monaten</p><svg width="${w}" height="${H}" role="img" aria-label="Watt je Herzschlag: ${known.map((m) => `${month(m.at)} ${f(m.value, 2)}`).join(', ')}"><path d="${smooth(known.map((m) => [x(m.i), y(m.value)]))}" fill="none" stroke="${AMBER}" stroke-width="2.500" stroke-linecap="round"/>${known.map((m) => `<circle cx="${x(m.i)}" cy="${y(m.value)}" r="3.500" fill="#fff1dc"/><text class="tick" x="${x(m.i)}" y="${y(m.value) - 9}" text-anchor="middle">${f(m.value, 2)}</text>`).join('')}${known.map((m) => `<text class="tick" x="${x(m.i)}" y="${H - 3}" text-anchor="middle">${month(m.at)}</text>`).join('')}</svg>` : '';
+      return `<table class="tight"><thead><tr><th>${plural(p.now.count, 'Tour', 'Touren')}, davor ${f(p.before.count)}</th><th>Jetzt</th><th>Davor</th><th>+/−</th></tr></thead><tbody>${rows.map(([label, key, d]) => `<tr><td>${label}</td><td><b>${show(p.now[key], d)}</b></td><td>${show(p.before[key], d)}</td><td>${p.change[key] === null ? '–' : `${signed(p.change[key])} %`}</td></tr>`).join('')}</tbody></table>${chart}
+        ${D.ftp ? '' : '<p class="why" style="margin-top:6px">Für die Intensität fehlt deine FTP im Fahrerprofil.</p>'}`;
+    } },
+    bests: { title: 'Bestwerte', icon: 'shield', head: () => (D.tours.length ? `seit ${full(D.tours[0].at)}` : ''), body() {
+      const TEXT = { watts: ['Höchste Ø Leistung', (v) => `${f(v)} W`], np: ['Höchste Normalized Power', (v) => `${f(v)} W`], kj: ['Meiste Arbeit', (v) => `${f(v)} kJ`], load: ['Höchste Belastung', (v) => f(v)], fast20: ['Schnellste 20\u00a0km', (v) => time(v)], fast50: ['Schnellste 50\u00a0km', (v) => time(v)], long: ['Längste Tour', (v) => `${f(v, 1)} km`], climb: ['Meiste Höhenmeter', (v) => `${f(v)} m`], week: ['Stärkste Woche', (v) => `${f(v)} km`] };
+      const time = (s) => (s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(Math.round(s % 60)).padStart(2, '0')}` : ms(s));
+      const part = (title, ids) => { const own = ids.map((id) => D.bests.find((x) => x.id === id)).filter(Boolean); return own.length ? `<tr><th colspan="3" scope="colgroup">${title}</th></tr>${own.map((x) => `<tr><td>${TEXT[x.id][0]}${x.id === 'np' ? ` <span class="u">bei Ø\u00a0${f(x.tour.watts)}\u00a0W</span>` : ''}${x.fresh ? ' <span class="new">neu</span>' : ''}</td><td><b>${TEXT[x.id][1](x.value)}</b></td><td>${x.id === 'week' ? 'ab ' : ''}${full(x.at)}</td></tr>`).join('')}` : ''; };
+      if (!D.bests.length) return empty('Noch keine Touren mit Distanz oder Leistung.');
+      return `<div class="scroll" tabindex="0"><table class="tight">${part('Leistung, Touren ab 20 Minuten', ['watts', 'np'])}${part('Arbeit und Belastung', ['kj', 'load'])}${part('Strecke', ['fast20', 'fast50', 'long', 'climb', 'week'])}</table></div>`;
+    } },
+    rides: { title: 'Touren mit Leistung', icon: 'list', head: () => plural(D.power?.list.length ?? 0, 'Tour', 'Touren'), body() {
+      if (!D.power) return empty('Deine Touren enthalten keine Leistungswerte. Dafür brauchst du einen Leistungsmesser.');
+      const show = (v, d = 0) => (v == null ? '–' : f(v, d)), cols = [['Datum', (t) => day(t.at)], ['km', (t) => show(t.km, 1)], ['Ø W', (t) => f(t.watts)], ['NP', (t) => show(t.np)], ['Intensität', (t, p) => show(p.intensity, 2)], ['NP / Ø', (t, p) => show(p.even, 2)], ['kJ', (t, p) => f(p.kj)], ['Belastung', (t) => (D.ftp ? f(D.loads.get(t.id).value) : '–')]];
+      return `<div class="scroll" tabindex="0"><table class="many"><thead><tr>${cols.map(([name]) => `<th>${name}</th>`).join('')}</tr></thead><tbody>${D.power.list.map((t) => { const p = os.powerOf(t, D.ftp); return `<tr>${cols.map(([, get]) => `<td>${get(t, p)}</td>`).join('')}</tr>`; }).join('')}</tbody></table></div>`;
     } },
     zones: { title: 'Power Zone', icon: 'zone', head: () => `FTP ${f(state.profile.ftp)} W, 12 Monate`, body(w, h) {
       const z = D.zones; if (z.reason) return empty(z.reason);
@@ -177,20 +212,26 @@ window.CyclingOS.mount = async ({ embedded = false } = {}) => {
         ${tip.map(([key, v, unit, name, why]) => `<div class="note"><span><b>Vorschlag: ${name} ${v} ${unit}</b><br><span class="u">${why}</span></span><button class="pill" data-tip="${key}">Übernehmen</button></div>`).join('')}<p class="why" style="margin-top:14px">FTP und Maximalpuls bestimmen Zonen, Belastung und die Einteilung in lockere und intensive Touren. Sie ändern sich nur, wenn du es sagst.</p>`;
     } },
     method: { title: 'So wird gerechnet', icon: 'sum', head: () => '', body() {
-      return `<div class="scroll stack why" style="max-width:none"><p><b>Belastung mit Watt:</b> Stunden × (NP / FTP)² × 100. Ohne NP zählt die Durchschnittsleistung, das ist eine Schätzung.</p><p><b>Belastung ohne Watt:</b> Minuten × Durchschnittspuls / 150, ohne Puls nur die Minuten. Beides ist vereinfacht.</p><p><b>Fitness und Ermüdung:</b> geglättete Tagesbelastung mit Zeitkonstanten von 42 und 7 Tagen. Faktor je Tag: 1 − e^(−1/42) und 1 − e^(−1/7). Start bei 0 mit deiner ersten Tour, deshalb sind die ersten Wochen zu niedrig.</p><p><b>Form:</b> Fitness minus Ermüdung. Skala: −30 oder weniger ist 0, +10 oder mehr ist 100.</p><p><b>Locker:</b> bis 75 % der FTP, ohne Watt bis 75 % des Maximalpulses. <b>Intensiv:</b> über 90 % der FTP oder über 85 % des Maximalpulses.</p><p><b>Hoher Puls für die Leistung:</b> mehr als eine Standardabweichung über der Ausgleichsgeraden. Hitze, Strecke und Tagesform spielen mit.</p><p>Alle Angaben sind Schätzungen und kein medizinischer Rat.</p></div>`;
+      return `<div class="scroll stack why" style="max-width:none"><p><b>Leistungswerte:</b> Intensität ist NP / FTP. Gleichmäßigkeit ist NP / Ø Leistung, nahe 1 heißt gleichmäßig gefahren. Arbeit in kJ ist Ø Watt × Sekunden / 1000. Mittelwerte sind nach Fahrzeit gewichtet. Ein Vergleich braucht je Zeitraum drei Touren.</p><p><b>Leistungskurve:</b> beste Leistung über feste Zeiten, von Coros berechnet. Die FTP daraus ist 95 % der besten 20 Minuten.</p><p><b>Belastung mit Watt:</b> Stunden × (NP / FTP)² × 100. Ohne NP zählt die Durchschnittsleistung, das ist eine Schätzung.</p><p><b>Belastung ohne Watt:</b> Minuten × Durchschnittspuls / 150, ohne Puls nur die Minuten. Beides ist vereinfacht.</p><p><b>Fitness und Ermüdung:</b> geglättete Tagesbelastung mit Zeitkonstanten von 42 und 7 Tagen. Faktor je Tag: 1 − e^(−1/42) und 1 − e^(−1/7). Start bei 0 mit deiner ersten Tour, deshalb sind die ersten Wochen zu niedrig.</p><p><b>Form:</b> Fitness minus Ermüdung. Skala: −30 oder weniger ist 0, +10 oder mehr ist 100.</p><p><b>Locker:</b> bis 75 % der FTP, ohne Watt bis 75 % des Maximalpulses. <b>Intensiv:</b> über 90 % der FTP oder über 85 % des Maximalpulses.</p><p><b>Hoher Puls für die Leistung:</b> mehr als eine Standardabweichung über der Ausgleichsgeraden. Hitze, Strecke und Tagesform spielen mit.</p><p>Alle Angaben sind Schätzungen und kein medizinischer Rat.</p></div>`;
     } },
   };
 
+  // Power Zone und Ghost Mode stehen hier nur, wenn die Daten dafür reichen. Ghost Mode hat am Computer seinen Platz in der Übersicht.
+  const third = (ids) => ids.map((id, i) => [id, 100 + 443 * (i % 3), i < 3 ? 120 : 595, 428, 460]);
+  const performanceCards = () => {
+    const base = ['curve', 'watts', 'bests', 'rides', 'pulse'], zones = D.zones.reason ? [] : ['zones'], ghost = D.ghost.reason ? [] : ['ghost'];
+    return third(mobile() ? [...base, 'top', ...zones, ...ghost] : [...base, zones[0] ?? 'top']);
+  };
   const LAYOUT = {
     overview: () => [['activity', 25, 525, 341, 243], ['helix', 375, 525, 341, 243], ['heart', 725, 525, 341, 243], [!D.ghost.reason ? 'ghost' : !D.zones.reason ? 'zones' : 'top', 1075, 525, 340, 530], ['wave', 25, 777, 516, 278], ['form', 550, 777, 516, 278]],
-    performance: () => [['zones', 100, 120, 650, 460], ['pulse', 765, 120, 650, 460], ['ghost', 100, 595, 650, 460], ['top', 765, 595, 650, 460]],
+    performance: performanceCards,
     training: () => [['activity', 100, 120, 650, 300], ['wave', 765, 120, 650, 300], ['tours', 100, 435, 1315, 620]],
     recovery: () => [['helix', 100, 120, 1315, 460], ['form', 100, 595, 870, 460], ['heart', 985, 595, 430, 460]],
     analytics: () => [['imported', 100, 120, 650, 460], ['quality', 765, 120, 650, 460], ['profile', 100, 595, 650, 460], ['method', 765, 595, 650, 460]],
   };
   // In der App liegt das Fahrerprofil unter „Mehr“.
   if (embedded) LAYOUT.analytics = () => [['imported', 100, 120, 650, 460], ['quality', 765, 120, 650, 460], ['method', 100, 595, 1315, 460]];
-  const PHONE = { activity: 262, helix: 270, heart: 270, ghost: 540, zones: 560, top: 520, wave: 326, form: 350, pulse: 340 };
+  const PHONE = { curve: 520, watts: 500, activity: 262, helix: 270, heart: 270, ghost: 540, zones: 560, top: 520, wave: 326, form: 350, pulse: 340 };
   const NAV = [['overview', 'Overview', '<path d="M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z"/>'], ['performance', 'Performance', ICON.zone], ['training', 'Training', ICON.bike], ['recovery', 'Recovery', '<path d="M20 14A8.500 8.500 0 1110 4a7 7 0 0010 10z"/>'], ['analytics', 'Analytics', '<path d="M4 20V11M10 20V4M16 20v-7M21 20H3"/>']];
   const wide = () => document.documentElement.clientWidth, tall = () => document.documentElement.clientHeight, mobile = () => wide() < 900;
 
@@ -374,7 +415,7 @@ window.CyclingOS.mount = async ({ embedded = false } = {}) => {
   for (const type of ['pointerout', 'focusout']) stage.addEventListener(type, (e) => { if (e.target.closest('[data-tour]') && e.pointerType !== 'touch') pop.hidden = true; });
   addEventListener('scroll', () => { pop.hidden = true; }, true);
 
-  async function saveProfile(next) { state.profile = next; await write('cycling-profile', next); compute(); draw(); dispatchEvent(new Event('rider')); }
+  async function saveProfile(next) { state.ftp = next.ftp ?? null; state.profile = { ...DEFAULTS, ...next }; await write('cycling-profile', next); compute(); draw(); dispatchEvent(new Event('rider')); }
   stage.addEventListener('click', async (e) => {
     const el = e.target.closest('button, canvas'); if (!el?.dataset.tour) pop.hidden = true;
     if (!el) return;
@@ -386,7 +427,7 @@ window.CyclingOS.mount = async ({ embedded = false } = {}) => {
     else if (el.dataset.act === 'photo') photo.click();
     else if (el.dataset.act === 'nophoto') { state.photo = null; showPhoto(); draw(); write('cycling-photo', undefined); }
     else if (el.dataset.act === 'forget') { state.files = []; await write('cycling-files', undefined); state.week = 0; compute(); draw(); say('Eingelesene Dateien entfernt.'); }
-    else if (el.dataset.tip) saveProfile({ ...state.profile, [el.dataset.tip]: D.tip[el.dataset.tip] });
+    else if (el.dataset.tip) { const next = { ...state.profile, ftp: state.ftp, [el.dataset.tip]: D.tip[el.dataset.tip] }; if (next.ftp === null) delete next.ftp; saveProfile(next); } // die Vorbelegung wird so nicht zur eingetragenen FTP
   });
   stage.addEventListener('keydown', (e) => { if (e.target.id !== 'galaxy' || !['ArrowLeft', 'ArrowRight'].includes(e.key)) return; e.preventDefault(); galaxy.step(e.key === 'ArrowLeft' ? -1 : 1); if (calm.matches) galaxy.frame(performance.now()); });
   stage.addEventListener('submit', async (e) => {
@@ -399,7 +440,7 @@ window.CyclingOS.mount = async ({ embedded = false } = {}) => {
   let size = ''; if (!embedded) addEventListener('resize', () => { const next = mobile() ? wide() : `${wide()}x${tall()}`; if (next !== size) { size = next; draw(); } });
   calm.addEventListener('change', () => draw());
 
-  async function loadAll() { const [archive, list, profile, picture] = await Promise.all(['tours', 'cycling-files', 'cycling-profile', 'cycling-photo'].map(read)); state.archive = archive ?? null; state.files = list ?? []; state.profile = { name: '', ftp: 250, maxHr: 183, ...profile }; state.photo = picture ?? null; }
+  async function loadAll() { const [archive, list, profile, picture, records] = await Promise.all(['tours', 'cycling-files', 'cycling-profile', 'cycling-photo', 'cycling-records'].map(read)); state.records = records ?? null; state.ftp = profile?.ftp ?? null; state.archive = archive ?? null; state.files = list ?? []; state.profile = { ...DEFAULTS, ...profile }; state.photo = picture ?? null; }
   document.addEventListener('visibilitychange', async () => { if (document.hidden || document.activeElement?.tagName === 'INPUT') return; const before = JSON.stringify([state.archive?.tours.length, new Date(state.now).getDate()]); await loadAll(); if (JSON.stringify([state.archive?.tours.length, new Date().getDate()]) !== before) { compute(); draw(); } });
   await loadAll(); compute(); showPhoto(); if (!embedded) draw(true); requestAnimationFrame(loop);
   return {

@@ -96,6 +96,12 @@ table { width: 100%; border-collapse: collapse; }
 th { position: sticky; top: 0; background: #37342a; text-align: right; font-weight: 500; color: var(--muted); padding: 6px 10px; font-size: 12px; }
 td { text-align: right; padding: 7px 10px; border-top: 1px solid rgba(255,240,215,.08); white-space: nowrap; }
 th:first-child, td:first-child { text-align: left; }
+.tight th { padding: 5px 4px; position: static; background: none; }
+.tight td { padding: 5px 4px; white-space: normal; }
+.tight td:not(:first-child), .mobile .tight td:not(:first-child) { white-space: nowrap; }
+.tight th[colspan] { padding-top: 10px; text-align: left; }
+.many th, .many td, .mobile .many td { white-space: nowrap; padding: 7px 5px 7px 4px; }
+.new { margin-left: 4px; padding: 1px 7px; border-radius: 99px; background: var(--amber); color: #201300; font-size: 11px; font-weight: 600; }
 .bars { display: grid; gap: 9px; padding: 0; list-style: none; }
 .bars li { display: grid; grid-template-columns: 1fr auto; gap: 1px 10px; }
 .bars u { grid-column: 1 / -1; height: 5px; border-radius: 5px; background: linear-gradient(90deg, var(--amber), var(--orange)); width: var(--w); min-width: 4px; }
@@ -135,6 +141,7 @@ html:has(> .mobile) { overflow: hidden auto; scrollbar-width: none; }
 .mobile form.profile { grid-template-columns: 1fr; }
 .mobile td { white-space: normal; padding: 7px 4px; }
 .mobile .scroll { height: auto; max-height: 420px; }
+.mobile .scroll:has(.tight) { max-height: none; }
 .mobile .foot { position: static; margin-top: 10px; }
 .mobile .week-nav :is(button, a) { width: 44px; height: 44px; }
 .mobile .greet h1 { font-size: 24px; }
