@@ -12,6 +12,7 @@ import { combine, emptyGarmin } from './garmin-files.js';
 import * as coros from './coros-sync.js';
 import { h, longDate } from './dom.js';
 import { route } from './routes.js';
+import * as arrange from './arrange.js';
 
 const SUB = {
   ride: [['overview', 'Übersicht'], ['performance', 'Leistung'], ['training', 'Touren'], ['recovery', 'Form'], ['analytics', 'Analyse']],
@@ -28,7 +29,7 @@ const VIEWS = { today, recovery, load, strength, ride, more: settings };
 
 let known = null, joined = null;
 const ctx = {
-  demo, data: null, activities: null, garmin: emptyGarmin(), ftp: null,
+  demo, layout: {}, data: null, activities: null, garmin: emptyGarmin(), ftp: null,
   // Coros und Garmin zusammen. Alle Ansichten rechnen damit, gespeichert bleibt beides getrennt.
   joined() {
     const own = [ctx.data, ctx.activities, ctx.garmin];
@@ -43,9 +44,11 @@ const ctx = {
     }
     return known;
   },
+  saveLayout(area, value) { const { [area]: old, ...rest } = ctx.layout; ctx.layout = value ? { ...rest, [area]: value } : rest; if (!demo) store.saveLayout(ctx.layout).catch(() => {}); },
   wide: () => document.documentElement.clientWidth >= 900,
   render(enter = false) {
     const { area, view } = now(), small = !ctx.wide();
+    if (enter) arrange.stop();
     document.body.className = `${small ? 'mobile' : 'wide'} area-${area}`;
     scale(); header(area);
     root.className = `view ${view} ${enter && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'enter' : ''}`;
@@ -82,7 +85,7 @@ const ctx = {
   records: () => cycling.records(),
   go(view) { if (location.hash === `#${view}`) { ctx.render(true); scrollTo(0, 0); } else location.hash = view; },
 };
-const busy = () => document.querySelector('dialog') || document.activeElement?.matches('input:not([type="range"])');
+const busy = () => arrange.dragging() || document.querySelector('dialog') || document.activeElement?.matches('input:not([type="range"])');
 const scrollers = () => [...root.querySelectorAll('.own > .body, .column')];
 
 function scale() {
@@ -129,8 +132,8 @@ try {
   // Rückkehr von der Coros-Anmeldung: Code sofort einlösen und aus der Adresse entfernen.
   const search = new URLSearchParams(location.search), back = !demo && (search.has('code') || search.has('error'));
   if (back) { window.history.replaceState(null, '', `${location.pathname}#more`); await coros.finish(`?${search}`); }
-  const [data, saved, archive, ftp, garmin, mounted] = await Promise.all([demo ? demoData(Date.now()) : store.load(), demo ? demoActivities(Date.now()) : store.loadActivities(), demo ? null : store.loadTours(), demo ? null : store.loadFtp(), demo ? null : store.loadGarmin(), window.CyclingOS.mount({ embedded: true, weights: () => ctx.data?.weights ?? [] })]);
-  ctx.data = data; ctx.ftp = ftp; ctx.garmin = garmin ?? emptyGarmin(); cycling = mounted; ctx.activities = { ...saved, tours: archive?.tours ?? [] };
+  const [data, saved, archive, ftp, garmin, layout, mounted] = await Promise.all([demo ? demoData(Date.now()) : store.load(), demo ? demoActivities(Date.now()) : store.loadActivities(), demo ? null : store.loadTours(), demo ? null : store.loadFtp(), demo ? null : store.loadGarmin(), demo ? {} : store.loadLayout(), window.CyclingOS.mount({ embedded: true, weights: () => ctx.data?.weights ?? [] })]);
+  ctx.layout = layout; ctx.data = data; ctx.ftp = ftp; ctx.garmin = garmin ?? emptyGarmin(); cycling = mounted; ctx.activities = { ...saved, tours: archive?.tours ?? [] };
   shape = ctx.wide() ? 'wide' : `${document.documentElement.clientWidth}`;
   ctx.render(true);
   if (!demo) navigator.storage?.persist?.().catch(() => {});

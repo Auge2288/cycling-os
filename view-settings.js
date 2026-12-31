@@ -5,6 +5,7 @@ import { card, rad, h, number, confirmDialog, dayName } from './dom.js';
 import * as coros from './coros-sync.js';
 import { garminSection } from './view-garmin.js';
 import { emptyGarmin } from './garmin-files.js';
+import { board } from './arrange.js';
 import { facts } from './view-parts.js';
 
 async function share(data) {
@@ -56,13 +57,13 @@ const METHOD = [
   ['Belastung', 'Kraft in Sätzen, Ausdauer in Trainingsbelastung von Coros. Beide werden mit deiner üblichen Woche verglichen und dann 60 zu 40 verbunden, nie über Minuten.'],
   ['Vorschlag fürs nächste Mal', 'Es zählen die Sätze mit dem höchsten Gewicht aus dem letzten Training. Torq schlägt eine Wiederholung mehr vor. Ab 12 Wiederholungen in allen diesen Sätzen steigt das Gewicht um 2,5 kg, unter 10 kg um 1 kg. Nach mehr als 3 Wochen Pause sind es etwa 10 % weniger, nach mehr als 8 Wochen gibt es keinen Vorschlag.'],
   ['Garmin-Dateien', 'Aktivitäten ergänzen Coros. Dasselbe Training auf zwei Uhren zählt einmal, dann gilt Coros. HRV, Ruhepuls, Schlaf und Stress stammen immer nur aus einer Quelle, weil jede Uhr anders misst. Den Belastungswert von Garmin übernimmt Torq nicht, seine Skala ist eine andere. Stattdessen schätzt es die Belastung aus Puls und Dauer.'],
-  ['Gewicht und Watt pro Kilo', 'Coros nennt nur dein heutiges Gewicht. Torq merkt sich jede Änderung mit dem Tag, an dem sie ankommt. Watt pro Kilo nimmt das Gewicht vom Tag des Rekords, davor den ältesten bekannten Wert mit „ca.“. Auf Erholung und Empfehlung wirkt das Gewicht nicht.'],
+  ['Gewicht und Watt pro Kilo', 'Torq fragt nur dein heutiges Gewicht ab und merkt sich jede Änderung mit dem Tag, an dem sie ankommt. Watt pro Kilo nimmt das Gewicht vom Tag des Rekords, davor den ältesten bekannten Wert mit „ca.“. Auf Erholung und Empfehlung wirkt das Gewicht nicht.'],
   ['Monatsrückblick', 'Der laufende Monat wird mit denselben Tagen des Vormonats verglichen, fertige Monate ganz. Schnitte brauchen mindestens 7 Tageswerte.'],
   ['Trainingsbereitschaft', '60 % Muskeln und 40 % allgemeine Erholung, weil Krafttraining Vorrang hat.'],
 ];
 const BASIS = [
   ['Durch Studien gestützt', 'Je näher ein Satz am Muskelversagen endet, desto länger dauert die Erholung. Zu wenig Schlaf senkt die Leistung. Training nach HRV bringt höchstens einen kleinen Vorteil. Belegt ist jeweils die Richtung, nicht die genaue Zahl in dieser App.'],
-  ['Übliche Faustregel', 'Kraftmaximum aus Gewicht und Wiederholungen, Ausdauerbasis über 42 und 7 Tage, FTP aus 95 % der besten 20 Minuten. Der Bereich von 80 bis 130 % der üblichen Woche ist verbreitet, aber umstritten.'],
+  ['Übliche Faustregel', 'Kraftmaximum aus Gewicht und Wiederholungen, Ausdauerbasis über 42 und 7 Tage, Formbereiche beim Radfahren, FTP aus 95 % der besten 20 Minuten. Der Bereich von 80 bis 130 % der üblichen Woche ist verbreitet, aber umstritten.'],
   ['Deine Angabe', '1 bis 2 Wiederholungen in Reserve und deine FTP.'],
   ['Eigene Annahme', 'Halbwertszeit von 24 Stunden, acht Sätze bis 0 %, Verteilung auf die Muskeln, Grenzen bei 50 und 75 %, alle Gewichtungen, Trainingsbereitschaft, die Empfehlung selbst und die genauen Stufen beim Gewichtsvorschlag.'],
 ];
@@ -79,15 +80,15 @@ export function render(root, ctx) {
       confirmDialog('Sicherung einlesen?', `Tageswerte: ${data.days.length}, Handeinträge: ${data.workouts.length + data.rides.length}. Deine jetzigen Tageswerte und Einträge werden ersetzt, Aktivitäten von Coros bleiben.`, 'Daten ersetzen', () => { ctx.data = { ...data, weights: mergeWeights(ctx.data.weights, data.weights) }; ctx.commit(true); });
     } catch (e) { message.textContent = e.message; }
   } });
-  root.replaceChildren(corosSection(ctx), garminSection(ctx), rad('profile', [545, 84, 428, 390]),
-    card({ title: 'So wird gerechnet', icon: 'info', at: [988, 84, 427, 971] }, h('p', { class: 'muted' }, 'Die Ergebnisse sind Schätzungen, keine Messungen, und kein medizinischer Rat. Das Gesamtmodell ist nicht wissenschaftlich geprüft.'), ...[...METHOD, ...BASIS.map(([title, text]) => [`Wie gut belegt: ${title}`, text])].flatMap(([title, text]) => [h('h3', { class: 'h2 label' }, title), h('p', { class: 'muted' }, text)]),
+  board(root, ctx, 'more', 'columns', [['coros', corosSection(ctx)], ['garmin', garminSection(ctx)], ['profile', rad('profile', [545, 84, 428, 390]), 'Fahrerprofil'],
+    ['method', card({ title: 'So wird gerechnet', icon: 'info', at: [988, 84, 427, 971] }, h('p', { class: 'muted' }, 'Die Ergebnisse sind Schätzungen, keine Messungen, und kein medizinischer Rat. Das Gesamtmodell ist nicht wissenschaftlich geprüft.'), ...[...METHOD, ...BASIS.map(([title, text]) => [`Wie gut belegt: ${title}`, text])].flatMap(([title, text]) => [h('h3', { class: 'h2 label' }, title), h('p', { class: 'muted' }, text)]),
       h('h3', { class: 'h2 label' }, 'Halbwertszeit der Ermüdung'), h('p', { class: 'muted' }, 'So lange dauert es nach einem normalen Training, bis die Hälfte abgebaut ist. Umfang, Häufigkeit, Vorermüdung und Schlaf verändern sie, dein Muskelkater-Check passt sie an.'),
       facts(Object.entries(model.MUSCLES).map(([id, m]) => [m.name, `${number(m.halfLife * factors[id])} h${factors[id] !== 1 ? ` (Start ${m.halfLife} h)` : ''}`])),
       h('button', { type: 'button', class: 'wide', onclick: () => confirmDialog('Gelerntes zurücksetzen?', 'Alle Erholungszeiten beginnen wieder beim Startwert. Trainings bleiben erhalten.', 'Zurücksetzen', () => { ctx.data.learningSince = Date.now(); ctx.commit(true); }) }, 'Gelerntes zurücksetzen'),
-      h('p', { class: 'muted note' }, 'Anatomie-Modell: BodyParts3D, © The Database Center for Life Science, Lizenz CC BY-SA 2.1 JP. Vereinfacht, teilweise ausgeblendet und neu eingefärbt.')),
-    card({ title: 'Sicherung', icon: 'save', at: [545, 489, 428, 290] }, h('p', { class: 'muted' }, 'Enthält Tageswerte, Gewicht, Muskelkater und frühere Handeinträge. Aktivitäten holst du jederzeit neu von Coros, Garmin-Daten aus deinen Dateien.'),
-      h('button', { type: 'button', class: 'primary wide', onclick: () => share(ctx.data) }, 'Sicherung speichern'), h('button', { type: 'button', class: 'wide', onclick: () => input.click() }, 'Sicherung einlesen'), input, message),
-    card({ title: 'Hintergrundfoto und Reserve-Import', icon: 'bike', at: [545, 794, 428, 261] }, h('p', { class: 'muted' }, 'Das Foto liegt hinter der App und bleibt auf diesem Gerät. Radtouren aus Dateien brauchst du nur, wenn Coros ausfällt.'), rad('pills')),
-    card({ title: 'Alle Daten löschen', icon: 'bin', at: [100, 885, 430, 170] }, h('p', { class: 'muted' }, 'Löscht nur die Kopie auf diesem Gerät, bei Coros und Garmin bleibt alles erhalten.'),
-      h('button', { type: 'button', class: 'danger wide', onclick: () => confirmDialog('Alle Daten löschen?', 'Aktivitäten, Tageswerte, Gewicht, Muskelkater, frühere Einträge, Fahrerprofil, Rekorde, Foto und eingelesene Garmin-Daten werden auf diesem Gerät endgültig gelöscht. Die Verbindung zu Coros wird getrennt.', 'Endgültig löschen', () => { coros.disconnect(); ctx.data = emptyData(); ctx.garmin = emptyGarmin(); ctx.activities = { list: [], tours: [], done: {}, complete: false }; ctx.commit(true); clearCycling().then(ctx.reloadRides); }) }, 'Alles löschen')));
+      h('p', { class: 'muted note' }, 'Anatomie-Modell: BodyParts3D, © The Database Center for Life Science, Lizenz CC BY-SA 2.1 JP. Vereinfacht, teilweise ausgeblendet und neu eingefärbt.'))],
+    ['backup', card({ title: 'Sicherung', icon: 'save', at: [545, 489, 428, 290] }, h('p', { class: 'muted' }, 'Enthält Tageswerte, Gewicht, Muskelkater und frühere Handeinträge. Aktivitäten holst du jederzeit neu von Coros, Garmin-Daten aus deinen Dateien.'),
+      h('button', { type: 'button', class: 'primary wide', onclick: () => share(ctx.data) }, 'Sicherung speichern'), h('button', { type: 'button', class: 'wide', onclick: () => input.click() }, 'Sicherung einlesen'), input, message)],
+    ['photo', card({ title: 'Hintergrundfoto und Reserve-Import', icon: 'bike', at: [545, 794, 428, 261] }, h('p', { class: 'muted' }, 'Das Foto liegt hinter der App und bleibt auf diesem Gerät. Radtouren aus Dateien brauchst du nur, wenn Coros ausfällt.'), rad('pills'))],
+    ['delete', card({ title: 'Alle Daten löschen', icon: 'bin', at: [100, 885, 430, 170] }, h('p', { class: 'muted' }, 'Löscht nur die Kopie auf diesem Gerät, bei Coros und Garmin bleibt alles erhalten.'),
+      h('button', { type: 'button', class: 'danger wide', onclick: () => confirmDialog('Alle Daten löschen?', 'Aktivitäten, Tageswerte, Gewicht, Muskelkater, frühere Einträge, Fahrerprofil, Rekorde, Foto, Anordnung der Karten und eingelesene Garmin-Daten werden auf diesem Gerät endgültig gelöscht. Die Verbindung zu Coros wird getrennt.', 'Endgültig löschen', () => { coros.disconnect(); ctx.data = emptyData(); ctx.garmin = emptyGarmin(); ctx.layout = {}; ctx.activities = { list: [], tours: [], done: {}, complete: false }; ctx.commit(true); clearCycling().then(ctx.reloadRides); }) }, 'Alles löschen'))]]);
 }

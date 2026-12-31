@@ -219,6 +219,62 @@ window.CyclingOS = (() => {
     const withKm = points.filter((p) => p.km != null);
     return clean({ at: points[0].t, km: withKm.length > 1 ? withKm.at(-1).km - withKm[0].km : null, moving: Math.round(moving), total: Math.round((points.at(-1).t - points[0].t) / 1000), climb: low === null ? null : Math.round(climb), maxKmh: maxKmh || null, ...out });
   }
+  // Was nur aus Sekundendaten geht. Standorte kommen darin nicht vor.
+  const TIMES = [5, 15, 30, 60, 120, 300, 600, 1200, 1800, 3600], RISES = [300, 600, 1200], STEP = 10, HOLD = 3; // so viele Sekunden gilt ein Messwert, danach zählt eine Lücke als null Watt
+  function streams(points) {
+    const hrSecs = {}, cadSecs = {}, watts = [], pairs = [], heights = [[]], beats = [[]], add = (map, key, dt) => { map[key] = Math.round(((map[key] ?? 0) + dt) * 10) / 10; };
+    for (let i = 0; i < points.length; i++) {
+      const p = points[i], next = points[i + 1], gap = next ? Math.max(0, Math.round((next.t - p.t) / 1000)) : 1, dt = next ? (next.t - p.t) / 1000 : 0, held = Math.min(gap, HOLD);
+      const moving = dt > 0 && dt <= 60 && (p.km == null || next.km == null || (next.km - p.km) / (dt / 3600) > 1.5), hr = p.hr >= 30 && p.hr <= 240 ? p.hr : null, w = p.watts != null && p.watts <= 2500 ? p.watts : null;
+      if (moving && hr) add(hrSecs, hr, dt);
+      if (hr) for (let k = 0; k < Math.min(gap, STEP); k++) beats.at(-1).push(hr);
+      if ((!hr || gap > STEP) && beats.at(-1).length) beats.push([]); // über Lücken wird nicht gemittelt
+      if (moving && p.cadence != null && p.cadence <= 200) add(cadSecs, p.cadence, dt);
+      for (let k = 0; k < Math.min(gap, 3600); k++) watts.push(k < held ? w : null);
+      if (moving && hr && w !== null) for (let k = 0; k < held; k++) pairs.push([w, hr]);
+      const last = heights.at(-1);
+      if (p.alt != null && last.length && Math.abs(p.alt - last.at(-1)) > 5 * Math.max(1, i ? (p.t - points[i - 1].t) / 1000 : 1)) heights.push([]); // Sprung des Höhenmessers
+      if (p.alt != null) for (let k = 0; k < Math.min(gap, 1200); k++) heights.at(-1).push(p.alt);
+    }
+    const out = {}, some = (map) => Object.keys(map).length > 0;
+    if (some(hrSecs)) out.hrSecs = hrSecs;
+    if (some(cadSecs)) out.cadSecs = cadSecs;
+    if (watts.filter((w) => w !== null).length >= 60) {
+      const total = [0]; for (const w of watts) total.push(total.at(-1) + (w ?? 0));
+      out.best = {};
+      for (const secs of TIMES) { let top = 0; for (let i = secs; i < total.length; i++) top = Math.max(top, total[i] - total[i - secs]); if (watts.length >= secs && top) out.best[secs] = Math.round(top / secs); }
+      if (!some(out.best)) delete out.best;
+      if (pairs.length >= 45 * 60) {
+        const half = pairs.length >> 1, [a, b] = [pairs.slice(0, half), pairs.slice(half)].map((part) => { let window = 0, power = 0; part.forEach(([w], i) => { window += w - (part[i - 30]?.[0] ?? 0); power += (window / Math.min(i + 1, 30)) ** 4; }); return (power / part.length) ** 0.25 / mean(part.map((x) => x[1])); });
+        if (a > 0) out.drift = Math.round((1 - b / a) * 1000) / 10;
+      }
+    }
+    const pulse = {};
+    for (const secs of TIMES) { let top = 0; for (const part of beats) { let run = 0; part.forEach((v, i) => { run += v - (part[i - secs] ?? 0); if (i >= secs - 1) top = Math.max(top, run); }); } if (top) pulse[secs] = Math.round(top / secs); }
+    if (some(pulse)) out.pulse = pulse;
+    const rise = {};
+    for (const secs of RISES) { let top = 0; for (const part of heights) for (let i = secs; i < part.length; i++) top = Math.max(top, part[i] - part[i - secs]); if (top >= 20) rise[secs] = Math.round(top / secs * 3600); }
+    if (some(rise)) out.rise = rise;
+    return out;
+  }
+  // Verlauf einer Tour in festen Schritten, ohne Orte. Leere Schritte sind Pausen.
+  const LONGEST = 24 * 3600;
+  function traceOf(points) {
+    const start = points[0].t, count = Math.floor(Math.min(LONGEST, (points.at(-1).t - start) / 1000) / STEP) + 1, sums = {}, times = {}, way = Array(count).fill(0), time = Array(count).fill(0);
+    const put = (key, i, v, secs) => { (sums[key] ??= Array(count).fill(0))[i] += v * secs; (times[key] ??= Array(count).fill(0))[i] += secs; };
+    for (let n = 0; n < points.length; n++) {
+      const p = points[n], next = points[n + 1], i = Math.floor((p.t - start) / 1000 / STEP), dt = next ? (next.t - p.t) / 1000 : 1, held = Math.min(dt, HOLD); if (i >= count || !(dt > 0)) continue;
+      if (p.hr >= 30 && p.hr <= 240) put('hr', i, p.hr, held);
+      if (p.watts != null && p.watts <= 2500) put('watts', i, p.watts, held);
+      if (p.cadence != null && p.cadence <= 200) put('cadence', i, p.cadence, held);
+      if (p.alt != null) put('alt', i, p.alt, held);
+      if (next && dt <= STEP && p.km != null && next.km != null) { way[i] += Math.max(0, next.km - p.km); time[i] += dt; }
+    }
+    const out = { step: STEP };
+    for (const key of ['hr', 'watts', 'alt', 'cadence']) if (sums[key]) out[key] = sums[key].map((v, i) => (times[key][i] ? Math.round(v / times[key][i]) : null));
+    if (time.some(Boolean)) out.kmh = way.map((km, i) => (time[i] ? Math.min(150, Math.round(km / time[i] * 36000) / 10) : null));
+    return out;
+  }
   const finish = (t) => clean({ ...t, kmh: t.km && t.moving ? t.km / (t.moving / 3600) : t.kmh });
 
   function parseGpx(text, source = 'GPX') {
@@ -282,16 +338,27 @@ window.CyclingOS = (() => {
     } catch { throw broken(); }
     return found;
   }
+  const fitTime = (v) => v * 1000 + FIT_EPOCH, fitScale = (v, by) => (v === undefined ? null : v / by);
+  // Ein Messpunkt ohne Standort
+  const sample = (r) => ({ t: fitTime(r[253]), km: fitScale(r[5], 100000), hr: r[3], watts: r[7], cadence: r[4], temp: r[13], alt: r[78] !== undefined ? r[78] / 5 - 500 : r[2] !== undefined ? r[2] / 5 - 500 : null });
+  // Kompakte Auswertung einer Tour, deren übrige Werte schon bekannt sind. null, wenn kein Verlauf enthalten ist.
+  function detail(buffer) {
+    const points = fitMessages(buffer, [20]).filter((m) => m[253]).map(sample);
+    if (points.length < 60) return null;
+    const { np, wattSecs } = fromSeries(points), found = streams(points);
+    return clean({ ...found, ...(found.best ? { np, wattSecs } : {}), trace: traceOf(points) });
+  }
+  // Verbindet Touren mit ihren Sekundendaten. Was die Tour schon hat, gilt.
+  const enrich = (tours, details) => tours.map((t) => { const d = details?.[t.id]; if (!d?.v) return t; const { v, tries, ...own } = d; return { ...own, ...(own.best?.[1200] ? { best20: own.best[1200] } : {}), ...t }; });
   function parseFit(buffer, source = 'FIT') {
     const all = fitMessages(buffer, [18, 20]), sessions = all.filter((m) => m.global === 18), records = all.filter((m) => m.global === 20 && m[253]);
-    const time = (v) => v * 1000 + FIT_EPOCH, scale = (v, by) => (v === undefined ? null : v / by);
+    const time = fitTime, scale = fitScale;
     if (!sessions.length && records.length) sessions.push({ 2: records[0][253], 253: records.at(-1)[253] });
     if (!sessions.length) throw new Error('Die FIT-Datei enthält keine Aktivität.');
     const skipped = { type: 0, date: 0 }, tours = []; let assumed = 0;
     for (const s of sessions) {
       const from = s[2] ?? 0, to = Math.max(s[253] ?? 0, from + (s[7] ?? 0) / 1000);
-      const points = records.filter((r) => r[253] >= from && r[253] <= to).map((r) => ({ t: time(r[253]), km: scale(r[5], 100000), hr: r[3], watts: r[7], cadence: r[4], temp: r[13], alt: r[78] !== undefined ? r[78] / 5 - 500 : r[2] !== undefined ? r[2] / 5 - 500 : null }));
-      const series = points.length > 1 ? fromSeries(points) : {};
+      const points = records.filter((r) => r[253] >= from && r[253] <= to).map(sample), series = points.length > 1 ? { ...fromSeries(points), ...streams(points) } : {};
       const ride = s[5] === undefined || s[5] === 0 ? null : s[5] === 2 && ![28, 47].includes(s[6]);
       if (ride === false) { skipped.type++; continue; }
       const t = finish({ ...series, ...clean({ at: s[2] ? time(s[2]) : null, km: scale(s[9], 100000), moving: scale(s[59] ?? s[8], 1000), total: scale(s[7], 1000), kmh: scale(s[124] ?? s[14], 1000 / 3.6), maxKmh: scale(s[125] ?? s[15], 1000 / 3.6),
@@ -319,7 +386,7 @@ window.CyclingOS = (() => {
       for (let i = tours.length - 1; i >= 0 && t.at - tours[i].at <= 14 * HOUR; i--) if (same(tours[i], t)) { twin = i; break; }
       if (twin < 0) { tours.push(t); continue; }
       const [rich, poor] = filled(t) > filled(tours[twin]) ? [t, tours[twin]] : [tours[twin], t];
-      tours[twin] = { ...poor, ...rich }; removed++;
+      tours[twin] = { ...poor, ...rich, twins: [poor, rich].flatMap((x) => x.twins ?? [x.id]) }; removed++;
     }
     return { tours, removed };
   }
@@ -357,18 +424,103 @@ window.CyclingOS = (() => {
     return null;
   }
   const KEEP = { fitness: 1 - Math.exp(-1 / 42), fatigue: 1 - Math.exp(-1 / 7) };
-  function course(tours, profile, now) {
+  // Eine Skala für alle Touren: die Belastung von Coros, sobald sie bei 9 von 10 Touren da ist. Lücken schätzt dann der Puls, sonst rechnet load().
+  function loader(tours, profile) {
+    if (!tours.length || tours.filter((t) => t.load != null).length < tours.length * 0.9) return (t) => load(t, profile);
+    return (t) => (t.load != null ? { value: t.load, kind: 'coros' } : t.hr ? { value: seconds(t) / 60 * (t.hr / 140) ** 2, kind: 'guess' } : { value: 0, kind: 'none' });
+  }
+  const nextDay = ({ fitness, fatigue }, load) => ({ fitness: fitness + (load - fitness) * KEEP.fitness, fatigue: fatigue + (load - fatigue) * KEEP.fatigue });
+  function course(tours, profile, now, valueOf = (t) => load(t, profile)) {
     if (!tours.length) return [];
-    const loads = {}; for (const t of tours) { const day = midnight(t.at); loads[day] = (loads[day] ?? 0) + load(t, profile).value; }
+    const loads = {}; for (const t of tours) { const day = midnight(t.at); loads[day] = (loads[day] ?? 0) + valueOf(t).value; }
     const list = []; let fitness = 0, fatigue = 0;
     for (let day = midnight(Math.min(...tours.map((t) => t.at))); day <= now; day = midnight(shift(day, 1))) {
       const value = loads[day] ?? 0;
-      fitness += (value - fitness) * KEEP.fitness; fatigue += (value - fatigue) * KEEP.fatigue;
+      ({ fitness, fatigue } = nextDay({ fitness, fatigue }, value));
       list.push({ day, load: value, fitness, fatigue, form: fitness - fatigue });
     }
     return list;
   }
+  // Die nächsten Tage ohne Training und mit dem Tagesschnitt der letzten 28 Tage
+  function forecast(course, days = 14) {
+    if (course.length < 28) return null;
+    const usual = mean(course.slice(-28).map((d) => d.load)), run = (load) => { let state = course.at(-1); return Array.from({ length: days }, () => { const day = midnight(shift(state.day, 1)); state = { day, load, ...nextDay(state, load) }; state.form = state.fitness - state.fatigue; return state; }); };
+    return { usual, rest: run(0), train: run(usual) };
+  }
   const formScore = (form) => Math.max(0, Math.min(100, (form + 30) / 40 * 100));
+
+  // Form als Anteil der Fitness, damit die Grenzen auf jeder Belastungsskala gelten. Von oben nach unten.
+  const FORM_ZONES = [['idle', 'Zu wenig Reiz', 25], ['fresh', 'Frisch', 5], ['neutral', 'Neutral', -10], ['optimal', 'Optimal für Aufbau', -30], ['high', 'Sehr hohe Ermüdung', -Infinity]];
+  function formZone(form, fitness) {
+    if (!(fitness >= 1)) return null;
+    const percent = form / fitness * 100, i = FORM_ZONES.findIndex(([id, , above]) => (id === 'idle' || id === 'fresh' ? percent > above : percent >= above));
+    return { percent, id: FORM_ZONES[i][0], name: FORM_ZONES[i][1], index: i };
+  }
+  const ramp = (list) => (list.length > 7 ? list.at(-1).fitness - list.at(-8).fitness : null);
+
+  // ---- Zeiträume: Wochen ab Montag, Monate ab dem Ersten
+  const monday = (t) => { const d = new Date(midnight(t)); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return d.getTime(); };
+  const firstOf = (t, offset = 0) => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth() + offset, 1).getTime(); };
+  const total = (list, key) => sum(list.map((t) => t[key] ?? 0));
+  function periods(tours, unit, now, count, valueOf) {
+    return Array.from({ length: count }, (_, i) => {
+      const back = i - count + 1, from = unit === 'month' ? firstOf(now, back) : shift(monday(now), back * 7), to = unit === 'month' ? firstOf(now, back + 1) : shift(from, 7), own = tours.filter((t) => t.at >= from && t.at < to);
+      return { from, to, count: own.length, km: total(own, 'km'), secs: sum(own.map(seconds)), climb: total(own, 'climb'), load: sum(own.map((t) => valueOf(t).value)) };
+    });
+  }
+  // Fahrzeit nach Puls. Mit Sekundendaten zählt jede Sekunde für sich, sonst die ganze Tour nach ihrem Durchschnitt.
+  function intensity(tours, maxHr, now, count = 12) {
+    const weeks = Array.from({ length: count }, (_, i) => ({ at: shift(monday(now), (i - count + 1) * 7), easy: 0, normal: 0, hard: 0 })), recent = tours.filter((t) => t.at >= weeks[0].at), own = recent.filter((t) => t.hr);
+    for (const t of own) { const week = weeks.findLast((w) => w.at <= t.at); for (const [hr, secs] of t.hrSecs ? Object.entries(t.hrSecs) : [[t.hr, seconds(t)]]) week[effort({ hr: Number(hr) }, { maxHr })] += secs; }
+    return { weeks, count: own.length, real: own.filter((t) => t.hrSecs).length, without: recent.length - own.length, total: sum(weeks.map((w) => w.easy + w.normal + w.hard)) };
+  }
+  function calendar(tours, offset, now) {
+    const at = firstOf(now, offset), end = firstOf(now, offset + 1), weeks = [];
+    for (let from = monday(at); from < end; from = shift(from, 7)) {
+      const days = Array.from({ length: 7 }, (_, i) => { const day = shift(from, i), next = shift(from, i + 1); return { at: day, inside: day >= at && day < end, tours: tours.filter((t) => t.at >= day && t.at < next) }; }), own = days.flatMap((d) => d.tours);
+      weeks.push({ at: from, days, count: own.length, km: total(own, 'km'), secs: sum(own.map(seconds)) });
+    }
+    const own = tours.filter((t) => t.at >= at && t.at < end);
+    return { at, weeks, count: own.length, km: total(own, 'km'), secs: sum(own.map(seconds)) };
+  }
+  // Aufsteigende Kilometer je Tag, der laufende Monat zuerst. Monate vor der ersten Tour fehlen.
+  function monthCurves(tours, now, count = 4) {
+    const first = Math.min(...tours.map((t) => t.at)), list = [];
+    for (let i = 0; i < count; i++) {
+      const at = firstOf(now, -i), end = firstOf(now, 1 - i); if (end <= first || !tours.length) break;
+      const days = i ? new Date(end - HOUR).getDate() : new Date(now).getDate(), km = Array(days).fill(0);
+      for (const t of tours) if (t.at >= at && t.at < end) km[Math.min(days, new Date(t.at).getDate()) - 1] += t.km ?? 0;
+      for (let d = 1; d < days; d++) km[d] += km[d - 1];
+      list.push({ at, km, total: km.at(-1) });
+    }
+    return list;
+  }
+  // Meter je Herzschlag. Gleiche Regeln wie der Trainingsstatus: ab 8 Minuten, mittlerer Wert, 6 gegen 6 Wochen, je mindestens 6 Touren.
+  const perBeat = (t) => t.kmh * 1000 / 60 / t.hr;
+  const middle = (v) => { const s = [...v].sort((a, b) => a - b), i = s.length >> 1; return s.length % 2 ? s[i] : (s[i - 1] + s[i]) / 2; };
+  function heartbeat(tours, now) {
+    const own = tours.filter((t) => t.hr && t.kmh && seconds(t) >= 480 && t.at > shift(now, -365)); if (!own.length) return null;
+    const at = (from, to) => own.filter((t) => t.at > shift(now, -from) && t.at <= shift(now, -to)).map(perBeat), recent = at(42, 0), before = at(84, 42);
+    const months = Array.from({ length: 12 }, (_, i) => { const from = firstOf(now, i - 11), to = firstOf(now, i - 10), v = own.filter((t) => t.at >= from && t.at < to).map(perBeat); return { at: from, to, value: v.length ? middle(v) : null, count: v.length }; });
+    return { points: own.map((t) => ({ at: t.at, value: perBeat(t) })), months, recent: recent.length, before: before.length, now: recent.length ? middle(recent) : null, change: recent.length >= 6 && before.length >= 6 ? 100 * (middle(recent) / middle(before) - 1) : null };
+  }
+
+  // ---- Anordnung der Karten: { order, hidden } je Ansicht. Karten, die der Eintrag nicht kennt, kommen hinter ihren Nachbarn aus dem Standard.
+  function arrange(defaults, saved) {
+    const listed = (v) => (Array.isArray(v) ? [...new Set(v)].filter((id) => defaults.includes(id)) : []), order = listed(saved?.order), hidden = listed(saved?.hidden);
+    defaults.forEach((id, i) => { if (!order.includes(id)) order.splice(i ? order.indexOf(defaults[i - 1]) + 1 : 0, 0, id); });
+    return { order, hidden, shown: order.filter((id) => !hidden.includes(id)) };
+  }
+  function moveCard(defaults, saved, id, to) {
+    const { order, hidden, shown } = arrange(defaults, saved); if (!shown.includes(id)) return { order, hidden };
+    const next = shown.filter((x) => x !== id); next.splice(Math.max(0, to), 0, id);
+    return { order: order.map((x) => (hidden.includes(x) ? x : next.shift())), hidden };
+  }
+  function toggleCard(defaults, saved, id) {
+    const { order, hidden, shown } = arrange(defaults, saved);
+    if (hidden.includes(id)) return { order, hidden: hidden.filter((x) => x !== id) };
+    return { order, hidden: shown.length > 1 && shown.includes(id) ? [...hidden, id] : hidden };
+  }
 
   // Puls in Abhängigkeit von der Leistung; auffällig ist mehr als eine Standardabweichung über der Linie.
   function pulse(tours, now) {
@@ -394,13 +546,68 @@ window.CyclingOS = (() => {
     const a = estimate(current), b = estimate(former);
     return { now: a, before: b, diff: a - b, percent: (b - a) / b * 100 };
   }
+  // ---- Auswertungen aus Sekundendaten
+  const PULSE_ZONES = [['Sehr locker', 60], ['Locker', 70], ['Mäßig', 80], ['Hart', 90], ['Maximal', Infinity]]; // Prozent vom Maximalpuls
+  function pulseZones(tours, maxHr, from) {
+    const recent = tours.filter((t) => t.at >= from), own = recent.filter((t) => t.hrSecs), list = PULSE_ZONES.map(() => 0);
+    for (const t of own) for (const [hr, secs] of Object.entries(t.hrSecs)) list[PULSE_ZONES.findIndex(([, limit]) => hr / maxHr * 100 < limit)] += secs;
+    return { seconds: list, total: sum(list), count: own.length, without: recent.length - own.length };
+  }
+  function cadences(tours, from) {
+    const steps = Array.from({ length: 9 }, (_, i) => ({ from: 40 + i * 10, secs: 0 })), own = tours.filter((t) => t.at >= from && t.cadSecs); let turning = 0, rolling = 0, turns = 0;
+    for (const t of own) for (const [key, secs] of Object.entries(t.cadSecs)) { const rpm = Number(key); if (!rpm) { rolling += secs; continue; } turning += secs; turns += rpm * secs; steps[Math.max(0, Math.min(8, Math.floor(rpm / 10) - 4))].secs += secs; }
+    return { steps, count: own.length, total: turning, average: turning ? turns / turning : null, coast: turning ? rolling / (turning + rolling) : null };
+  }
+  // Höchster Wert je Dauer, dazu der höchste der letzten 90 Tage
+  function tops(tours, key, now) {
+    const since = shift(now, -90), found = new Map();
+    for (const t of tours) for (const [secs, value] of Object.entries(t[key] ?? {})) {
+      const x = found.get(Number(secs)) ?? { secs: Number(secs), value: 0, at: 0, recent: null };
+      if (value > x.value) Object.assign(x, { value, at: t.at });
+      if (t.at > since && value > (x.recent?.value ?? 0)) x.recent = { value, at: t.at };
+      found.set(x.secs, x);
+    }
+    return [...found.values()].sort((a, b) => a.secs - b.secs);
+  }
+  const pulses = (tours, now) => tops(tours, 'pulse', now);
+  const climbs = (tours, now) => tops(tours, 'rise', now);
+  const drifts = (tours, from) => tours.filter((t) => t.at >= from && t.drift != null).sort((a, b) => a.at - b.at).map((t) => ({ at: t.at, value: t.drift, tour: t }));
+
   const ZONES = [['Regeneration', 55], ['Grundlagenausdauer', 75], ['Tempo', 90], ['Schwelle', 105], ['VO2max', 120], ['Anaerob', 150], ['Neuromuskulär', Infinity]];
-  function zones(tours, { ftp }) {
-    const usable = tours.filter((t) => t.wattSecs), list = ZONES.map(() => 0);
-    for (const t of usable) for (const [watts, time] of Object.entries(t.wattSecs)) list[ZONES.findIndex(([, limit]) => watts / ftp * 100 <= limit)] += time;
-    const total = sum(list);
-    if (total < 3600) return { reason: tours.some((t) => t.watts) ? 'Für Zeit in Zonen braucht es Watt im Sekundentakt. Deine Daten enthalten nur Durchschnittswerte.' : 'Deine Touren enthalten keine Leistungswerte. Dafür brauchst du einen Leistungsmesser.' };
-    return { seconds: list, total, count: usable.length };
+  // Wattbereich je Zone in ganzen Watt. Die letzte ist nach oben offen.
+  function zoneBounds(ftp) { let from = 0; return ZONES.map(([name, limit]) => { const to = limit === Infinity ? null : Math.floor(limit * ftp / 100 + 1e-9), zone = { name, from, to }; from = to + 1; return zone; }); }
+  function zoneSplit(tour, ftp) {
+    if (!tour.wattSecs || !ftp) return null;
+    const bounds = zoneBounds(ftp), list = ZONES.map(() => 0);
+    for (const [watts, time] of Object.entries(tour.wattSecs)) list[bounds.findIndex((z) => z.to === null || watts <= z.to)] += time;
+    return { seconds: list, total: sum(list) };
+  }
+  function zones(tours, { ftp }, from = -Infinity) {
+    const own = tours.filter((t) => t.at >= from && (t.watts || t.wattSecs)), usable = own.filter((t) => t.wattSecs), counts = { count: usable.length, without: own.length - usable.length };
+    if (own.length && !ftp) return { reason: 'Für die Zonen fehlt deine FTP.', ftp: true, ...counts };
+    const parts = usable.map((t) => zoneSplit(t, ftp)), list = ZONES.map((_, i) => sum(parts.map((p) => p.seconds[i]))), total = sum(list);
+    if (total < 3600) return { reason: own.length ? 'Für Zeit in Zonen braucht es mindestens eine Stunde mit Watt im Sekundentakt.' : 'In diesem Zeitraum gibt es keine Tour mit Leistungsmesser.', ...counts };
+    return { seconds: list, total, ...counts };
+  }
+  // Ein Eintrag ändert nur sich selbst: Vorgaben, die nie eingetragen wurden, werden nicht mitgespeichert.
+  function patchProfile(profile, { ftp, hrSet }, change) { const { maxHr, ftp: preset, ...rest } = profile; return { ...rest, ...(ftp ? { ftp } : {}), ...(hrSet ? { maxHr } : {}), ...change }; }
+  // Abschnitte ab einer Minute mit mindestens 90 % der FTP. Ein einzelner schwächerer Schritt (10 Sekunden) unterbricht nicht.
+  function intervals(trace, ftp) {
+    if (!trace?.watts || !ftp) return [];
+    const { step, watts, hr } = trace, hard = (i) => watts[i] != null && watts[i] >= ftp * 0.9, list = [], avg = (part) => { const own = part.filter((v) => v != null); return own.length ? Math.round(mean(own)) : null; };
+    for (let i = 0; i < watts.length; i++) {
+      if (!hard(i)) continue;
+      const from = i; while (hard(i + 1) || hard(i + 2)) i++;
+      const part = watts.slice(from, i + 1).map((v) => v ?? 0), secs = part.length * step;
+      if (secs >= 60 && mean(part) >= ftp * 0.9) list.push({ from: from * step, secs, watts: avg(part), hr: hr ? avg(hr.slice(from, i + 1)) : null });
+    }
+    return list;
+  }
+  // Critical Power: Steigung der Geraden durch Arbeit und Zeit, aus Bestwerten von 2 bis 20 Minuten. Der Achsenabschnitt ist der Vorrat darüber.
+  function critical(points) {
+    const own = points.filter((p) => p.secs >= 120 && p.secs <= 1200); if (own.length < 3) return null;
+    const x = mean(own.map((p) => p.secs)), y = mean(own.map((p) => p.secs * p.watts)), watts = sum(own.map((p) => (p.secs - x) * (p.secs * p.watts - y))) / sum(own.map((p) => (p.secs - x) ** 2)), kj = (y - watts * x) / 1000;
+    return watts > 0 && kj > 0 ? { watts, kj, count: own.length } : null;
   }
   // ---- Leistungswerte und Bestwerte. ftp ist null, solange keine eingetragen ist.
   const LONG = 20 * 60; // kürzere Touren ergeben keine vergleichbare Durchschnittsleistung
@@ -422,13 +629,19 @@ window.CyclingOS = (() => {
     }
     return { now: recent, before, change, months, list: [...all].sort((a, b) => b.at - a.at) };
   }
-  // Bestleistungen über feste Zeiten. Coros nennt sie; aus Dateien kennt die App nur die besten 20 Minuten.
-  function curve(tours, records) {
-    const points = [...(records?.power ?? [])], file = tours.reduce((top, t) => (t.best20 > (top?.best20 ?? 0) ? t : top), null), known = points.findIndex((p) => p.secs === 1200);
-    if (file && !(known >= 0 && points[known].watts >= file.best20)) { if (known >= 0) points.splice(known, 1); points.push({ secs: 1200, watts: Math.round(file.best20), at: file.at }); }
+  // Bestleistungen über feste Zeiten: aus den Rekorden von Coros und aus den Sekundendaten, es gilt der höhere Wert.
+  function curve(tours, records, now = Date.now()) {
+    const points = [...(records?.power ?? [])];
+    for (const { secs, value, at, recent } of tops(tours, 'best', now)) {
+      const i = points.findIndex((p) => p.secs === secs), more = recent ? { recent: { watts: recent.value, at: recent.at } } : {};
+      if (i < 0) points.push({ secs, watts: value, at, ...more }); else points[i] = { ...(points[i].watts >= value ? points[i] : { secs, watts: value, at }), ...more };
+    }
+    const file = tours.reduce((top, t) => (t.best20 > (top?.best20 ?? 0) ? t : top), null), known = points.findIndex((p) => p.secs === 1200);
+    if (file && !(known >= 0 && points[known].watts >= file.best20)) { const old = known >= 0 ? points.splice(known, 1)[0] : {}; points.push({ ...old, secs: 1200, watts: Math.round(file.best20), at: file.at }); }
     points.sort((a, b) => a.secs - b.secs);
     const twenty = points.find((p) => p.secs === 1200);
-    return { points, ftp: twenty ? { watts: Math.round(twenty.watts * 0.95), at: twenty.at } : null };
+    // Über kurze Zeit geht immer mindestens so viel wie über lange. Liegt ein Wert darunter, fehlen dafür noch Touren.
+    return { points: points.filter((p, i) => !points.slice(i + 1).some((q) => q.watts > p.watts)), ftp: twenty ? { watts: Math.round(twenty.watts * 0.95), at: twenty.at } : null };
   }
   // Watt pro Kilo mit dem Gewicht vom Tag. Vor dem ersten Eintrag gilt der älteste bekannte Wert, dann ist es nur ungefähr.
   function perKilo(watts, at, weights) {
@@ -436,10 +649,10 @@ window.CyclingOS = (() => {
     const known = weights.filter((w) => new Date(`${w.day}T00:00`).getTime() <= at).at(-1), { kg } = known ?? weights[0];
     return { value: watts / kg, kg, approx: !known };
   }
-  function bests(tours, ftp, records, now) {
+  function bests(tours, ftp, records, now, valueOf = null) {
     const list = [], top = (id, own, get) => { const best = own.reduce((a, t) => (get(t) > (a ? get(a) : 0) ? t : a), null); if (best) list.push({ id, value: get(best), at: best.at, tour: best }); };
     const watts = tours.filter((t) => t.watts), long = watts.filter((t) => seconds(t) >= LONG);
-    top('watts', long, (t) => t.watts); top('np', long, (t) => t.np ?? 0); top('kj', watts, (t) => powerOf(t, ftp).kj); if (ftp) top('load', watts, (t) => load(t, { ftp }).value);
+    top('watts', long, (t) => t.watts); top('np', long, (t) => t.np ?? 0); top('kj', watts, (t) => powerOf(t, ftp).kj); if (valueOf) top('load', tours, (t) => valueOf(t).value); else if (ftp) top('load', watts, (t) => load(t, { ftp }).value);
     for (const x of records?.fast ?? []) list.push({ id: `fast${x.km}`, value: x.secs, at: x.at });
     for (const [id, get] of [['long', (t) => t.km ?? 0], ['climb', (t) => t.climb ?? 0]]) {
       top(id, tours, get);
@@ -459,6 +672,13 @@ window.CyclingOS = (() => {
   }
 
   // ---- Beispieldaten mit festem Startwert
+  const bell = (middle, wide, total, step = 1) => { const map = {}; let all = 0; for (let k = -12; k <= 12; k++) { const v = Math.round(middle + k * wide / 6 * step); map[v] = (map[v] ?? 0) + Math.exp(-((k / 6) ** 2)); all += Math.exp(-((k / 6) ** 2)); } return Object.fromEntries(Object.entries(map).map(([v, x]) => [v, Math.round(x / all * total)])); };
+  function demoStreams({ watts, np, hr, moving, km, hard, a, b, d }) {
+    const shape = hard ? [[5, 3.6], [15, 3], [30, 2.45], [60, 1.95], [120, 1.62], [300, 1.38], [600, 1.24], [1200, 1.13], [1800, 1.07], [3600, 1]] : [[5, 2.9], [15, 2.4], [30, 2], [60, 1.65], [120, 1.42], [300, 1.26], [600, 1.17], [1200, 1.1], [1800, 1.06], [3600, 1.01]];
+    return clean({ best: Object.fromEntries(shape.filter(([secs]) => secs <= moving).map(([secs, k]) => [secs, Math.round(np * (k + b * 0.03))])), hrSecs: bell(hr, hard ? 17 : 11, moving), cadSecs: { ...bell(86 + b * 5, 11, moving * 0.86), 0: Math.round(moving * 0.14) },
+      pulse: Object.fromEntries([[5, 1.17], [15, 1.165], [30, 1.16], [60, 1.15], [120, 1.13], [300, 1.1], [600, 1.075], [1200, 1.05], [1800, 1.035], [3600, 1.01]].filter(([secs]) => secs <= moving).map(([secs, k], i) => [secs, Math.min(183 - i * 2, Math.round(hr * (hard ? k : 1 + (k - 1) * 0.8)))])),
+      drift: moving >= 2700 ? Math.round((4.2 + d * 3 + km / 40) * 10) / 10 : null, rise: { 300: Math.round(820 + a * 160), 600: Math.round(700 + a * 140), 1200: Math.round(560 + a * 110) } });
+  }
   function demoTours(now) {
     let seed = 20260117;
     const random = () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -478,11 +698,17 @@ window.CyclingOS = (() => {
       for (let i = 0; i < 24; i++) { const w = Math.max(0, Math.round(watts + (i - 11.5) * (kind === 'hard' ? 17 : 10))), share = Math.exp(-(((i - 11.5) / 5.5) ** 2)); wattSecs[w] = Math.round((wattSecs[w] ?? 0) + share * moving / 9.72); }
       date.setHours(week === 0 || week === 6 ? 9 + Math.floor(random() * 5) : [7, 12, 18, 18][Math.floor(random() * 4)], Math.floor(random() * 60));
       if (date.getTime() > now) continue;
-      tours.push({ id: `demo-${day}`, at: date.getTime(), type: 'Rennrad', source: 'Beispiel', km, moving, total: Math.round(moving * 1.08), kmh, maxKmh: kmh * 1.75, hr, maxHr: Math.min(183, hr + 24), watts, maxWatts: Math.round(watts * 3.1), np, climb: Math.round(km * (7 + a * 4)), cadence: Math.round(85 + b * 5), maxCadence: 112, kcal: Math.round(watts * moving / 1000), wattSecs });
+      tours.push({ id: `demo-${day}`, at: date.getTime(), type: 'Rennrad', source: 'Beispiel', km, moving, total: Math.round(moving * 1.08), kmh, maxKmh: kmh * 1.75, hr, maxHr: Math.min(183, hr + 24), watts, maxWatts: Math.round(watts * 3.1), np, climb: Math.round(km * (7 + a * 4)), cadence: Math.round(85 + b * 5), maxCadence: 112, kcal: Math.round(watts * moving / 1000), wattSecs, ...demoStreams({ watts, np, hr, moving, km, day, hard: kind === 'hard', a, b, d }) });
     }
     return tours;
   }
+  function demoTrace(t) {
+    const n = Math.floor(t.moving / STEP), wave = (i, a, b) => Math.sin(i / a + t.at % 7) * 0.6 + Math.sin(i / b + t.at % 11) * 0.4, hard = t.np > 215, every = Math.max(48, Math.floor(n / 6)), lift = Array.from({ length: n }, (_, i) => 90 + wave(i, 38, 17) * (t.climb ?? 200) / 7);
+    const raw = lift.map((_, i) => { const block = hard && i > every / 2 && i % every < 24; return (block ? 1.3 : hard ? 0.86 : 1) + wave(i, 9, 3.1) * (block ? 0.05 : 0.16); }), k = t.watts / mean(raw), watts = raw.map((v) => Math.max(0, Math.round(v * k)));
+    let beat = t.hr * 0.75; const beats = watts.map((w) => (beat += (t.hr * (0.55 + 0.45 * w / t.watts) - beat) * 0.09)), shiftBy = t.hr - mean(beats);
+    return { step: STEP, hr: beats.map((v, i) => Math.min(t.maxHr, Math.round(v + shiftBy * Math.min(1, i / 20)))), watts, alt: lift.map(Math.round), cadence: watts.map((w, i) => Math.round(t.cadence + wave(i, 7, 2.3) * 6)), kmh: lift.map((v, i) => Math.round(Math.max(8, t.kmh * (1 - (v - (lift[i - 1] ?? v)) * 0.09)) * 10) / 10) };
+  }
   const demoRecords = (now) => ({ power: [[60, 520, 40], [300, 335, 75], [600, 300, 20], [1200, 270, 51], [1800, 256, 51], [3600, 238, 96]].map(([secs, watts, days]) => ({ secs, watts, at: shift(now, -days) })), fast: [{ km: 20, secs: 2050, at: shift(now, -12) }, { km: 50, secs: 5700, at: shift(now, -82) }] });
 
-  return { powerOf, power, curve, perKilo, bests, demoRecords, DAY, HOUR, sum, mean, midnight, shift, toNumber, toSeconds, toDate, isRide, parseCsv, parseJson, parseGpx, fitMessages, parseFit, dedupe, check, seconds, load, effort, course, formScore, pulse, riegel, ghost, ZONES, zones, suggest, demoTours };
+  return { zoneBounds, zoneSplit, patchProfile, intervals, critical, forecast, pulses, demoTrace, middle, detail, enrich, pulseZones, PULSE_ZONES, cadences, climbs, drifts, loader, FORM_ZONES, formZone, ramp, monday, firstOf, periods, intensity, calendar, monthCurves, perBeat, heartbeat, arrange, moveCard, toggleCard, powerOf, power, curve, perKilo, bests, demoRecords, DAY, HOUR, sum, mean, midnight, shift, toNumber, toSeconds, toDate, isRide, parseCsv, parseJson, parseGpx, fitMessages, parseFit, dedupe, check, seconds, load, effort, course, formScore, pulse, riegel, ghost, ZONES, zones, suggest, demoTours };
 })();

@@ -1,6 +1,6 @@
 // Bei jeder Veröffentlichung erhöhen, damit alle Dateien gemeinsam aktualisiert werden.
-const CACHE = 'kraft-app-19';
-const FILES = ['./', 'index.html', 'cycling.html', 'cycling.css', 'cycling-core.js', 'cycling-ui.js', 'styles.css', 'app.js', 'routes.js', 'body.js', 'body3d.js', 'body.bin', 'body.json', 'stage.js', 'charts.js', 'coros.js', 'coros-data.js', 'coros-sync.js', 'demo.js', 'dom.js', 'garmin-files.js', 'view-garmin.js', 'exercises.js', 'model.js', 'store.js', 'activities.js', 'analysis.js', 'coach.js', 'coros-import.js', 'load.js', 'month.js', 'progress.js', 'muscle-map.js', 'readiness.js', 'status.js',
+const CACHE = 'kraft-app-20';
+const FILES = ['./', 'index.html', 'cycling.html', 'cycling.css', 'cycling-core.js', 'cycling-ui.js', 'styles.css', 'app.js', 'arrange.js', 'routes.js', 'body.js', 'body3d.js', 'body.bin', 'body.json', 'stage.js', 'charts.js', 'coros.js', 'coros-data.js', 'coros-sync.js', 'demo.js', 'dom.js', 'garmin-files.js', 'view-garmin.js', 'exercises.js', 'model.js', 'store.js', 'activities.js', 'analysis.js', 'coach.js', 'coros-import.js', 'load.js', 'month.js', 'progress.js', 'muscle-map.js', 'readiness.js', 'status.js',
   'view-today.js', 'view-recovery.js', 'view-load.js', 'view-strength.js', 'view-settings.js', 'view-parts.js', 'manifest.webmanifest', 'torq-180.png', 'torq-512.png'];
 
 self.addEventListener('install', (event) => {

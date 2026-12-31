@@ -95,9 +95,9 @@ export function card({ title, icon, at, head, ...props }, ...children) {
   const el = h('section', { class: 'card glass own', ...props }, h('header', {}, mark, h('h2', {}, title), head ?? ''), h('div', { class: 'body kraft' }, ...children));
   return at ? place(el, at) : el;
 }
-export function place(el, at) { ['--x', '--y', '--w', '--h'].forEach((name, i) => el.style.setProperty(name, `${at[i]}px`)); el.classList.add('placed'); return el; }
+export function place(el, at) { el.at = at; if (el.dataset.rad) { el.dataset.at = at.join(); return el; } ['--x', '--y', '--w', '--h'].forEach((name, i) => el.style.setProperty(name, `${at[i]}px`)); el.classList.add('placed'); return el; }
 // Platzhalter für eine Karte aus cycling-ui.js
-export const rad = (id, at = []) => h('div', { 'data-rad': id, 'data-at': at.join() });
+export const rad = (id, at = []) => place(h('div', { 'data-rad': id }), at);
 
 // „in 14 h“, „in 2 Tagen“ bis zu einem Zeitpunkt.
 export function until(t, now) {

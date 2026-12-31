@@ -9,6 +9,16 @@ export function unwrap(result) {
   try { const inner = JSON.parse(text); return typeof inner === 'string' ? inner : text; } catch { return text; }
 }
 
+// Dateiinhalt aus einer Antwort. Er bleibt im Speicher, die App legt keine Datei ab.
+export function readFile(result) {
+  const blob = !result?.isError && (result?.content ?? []).find((c) => c.resource?.blob)?.resource.blob;
+  if (!blob) {
+    const limit = /daily limit/i.test((result?.content ?? []).map((c) => c.text ?? '').join(' '));
+    throw Object.assign(new Error('Coros hat keine Datei geliefert.'), limit ? { code: 'limit' } : {});
+  }
+  return Uint8Array.from(atob(blob), (c) => c.charCodeAt(0)).buffer;
+}
+
 const byDay = (pairs) => Object.fromEntries(pairs.filter(([, value]) => value !== null));
 
 export const readHeart = (text) => byDay([...text.matchAll(/^--- (\d{4})(\d\d)(\d\d) ---$([\s\S]*?)(?=^--- |(?![\s\S]))/gm)]

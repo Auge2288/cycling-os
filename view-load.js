@@ -5,6 +5,7 @@ import { lineChart, targetBar, weekColumns } from './charts.js';
 import { KIND_NAME } from './activities.js';
 import { card, h, number, shortDate, segmented, dayName } from './dom.js';
 import { monthReview, monthCount } from './month.js';
+import { board } from './arrange.js';
 import { facts } from './view-parts.js';
 
 let kind = 'total', span = 12, back = 0;
@@ -16,7 +17,7 @@ const EXPLAIN = {
 
 export function render(root, ctx) {
   const a = ctx.analysis();
-  root.replaceChildren(week(a), columns(a, ctx), next(a), balance(a), sessions(a), month(a, ctx));
+  board(root, ctx, 'load', 'rows', [['week', week(a)], ['columns', columns(a, ctx)], ['next', next(a)], ['balance', balance(a)], ['sessions', sessions(a)], ['month', month(a, ctx)]]);
 }
 
 const minus = (v, digits = 0) => { const n = Number(v.toFixed(digits)); return n === 0 ? '±0' : `${n > 0 ? '+' : '−'}${number(Math.abs(n), digits)}`; };

@@ -5,11 +5,12 @@ import { LEVELS } from './status.js';
 import { progress, lastNamed } from './progress.js';
 import { lineChart, weekColumns } from './charts.js';
 import { card, h, number, picker, shortDate, dayName, until } from './dom.js';
+import { board } from './arrange.js';
 import { facts, change, TONE } from './view-parts.js';
 
 let lift = null;
 
-export function render(root, ctx) { const a = ctx.analysis(); root.replaceChildren(overview(a), nextTime(a), log(a), values(a), frequency(a), areas(a)); }
+export function render(root, ctx) { const a = ctx.analysis(); board(root, ctx, 'strength', 'columns', [['status', overview(a)], ['next', nextTime(a)], ['log', log(a)], ['values', values(a)], ['frequency', frequency(a)], ['areas', areas(a)]]); }
 
 function overview(a) {
   const { strength: s, overall } = a;

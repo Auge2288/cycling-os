@@ -283,3 +283,17 @@ dialog.menu button[aria-selected="true"] { background: rgba(255,184,64,.16); fon
 dialog.menu button[aria-selected="true"]::before { border-color: var(--amber); }
 @keyframes menu { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
 dialog h3 { margin-top: 20px; }
+
+/* Anordnen außerhalb von Rad */
+.wide .view .pills.mine { position: absolute; top: 22px; right: 230px; margin: 0; }
+.mobile .pills.mine { justify-content: center; }
+.wide .figure.placed .stage { height: calc(var(--h) - 40px); }
+.own-board .card.own { padding-block: 8px; animation: none; }
+.own-board .card.own header { margin: 0; }
+.wide .own-board .card.own { padding: 14px 16px; }
+.wide .own-board .card.own header { flex-wrap: wrap; }
+.wide .own-board h2 { flex: 1 1 60%; }
+.wide .own-board .tools { flex-basis: 100%; margin-left: 32px; }
+.wide .view .own-board ~ .shelf { left: 100px; top: 912px; bottom: auto; width: 1315px; }
+.wide .choices .segmented:first-child { flex-basis: 350px; }
+.wide.area-recovery .placed .stage { height: min(540px, calc(var(--h) - 330px)); }

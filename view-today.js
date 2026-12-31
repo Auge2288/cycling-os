@@ -8,6 +8,7 @@ import { LEVEL } from './readiness.js';
 import { LEVELS } from './status.js';
 import * as coros from './coros-sync.js';
 import { card, place, h, number, openDialog, until, tag, STATUS } from './dom.js';
+import { board } from './arrange.js';
 import { vitals, facts, change, readyText, causeText, sorenessAsk, TONE } from './view-parts.js';
 
 let chosen = null; // Auswahl bleibt beim Neuzeichnen erhalten
@@ -29,9 +30,9 @@ export function render(root, ctx) {
       h('div', { class: 'links' }, h('button', { type: 'button', class: 'pill', onclick: () => openDialog('Muskelkater heute?', () => sorenessAsk(ctx, a, chosen)) }, 'Muskelkater melden'), h('a', { class: 'pill', href: '#recovery' }, 'Alle Muskeln')));
   };
   show(chosen);
-  root.replaceChildren(advice(ctx, a),
-    place(h('div', { class: 'figure kraft' }, stage, h('p', { class: 'hint' }, `${a.trained ? `Muskeln gesamt ${span(a.muscular)} %, geschätzt. ` : ''}Wischen dreht, Tippen wählt.`)), [450, 78, 540, 745]),
-    strip, load(a), card({ title: 'Tageswerte', icon: 'heart', at: [100, 699, 335, 356], head: tag('measured') }, vitals(a)), strength(a), endurance(a));
+  if (board(root, ctx, 'today', 'columns', [['advice', advice(ctx, a)],
+    ['figure', place(h('div', { class: 'figure kraft' }, stage, h('p', { class: 'hint' }, `${a.trained ? `Muskeln gesamt ${span(a.muscular)} %, geschätzt. ` : ''}Wischen dreht, Tippen wählt.`)), [450, 78, 540, 745]), 'Körperfigur'],
+    ['muscle', strip, 'Gewählter Muskel'], ['load', load(a)], ['vitals', card({ title: 'Tageswerte', icon: 'heart', at: [100, 699, 335, 356], head: tag('measured') }, vitals(a))], ['strength', strength(a)], ['endurance', endurance(a)]])) return;
   renderStage(stage, { view: statusView(muscles, a.trained), selected: chosen, onSelect: show, flat: a.trained && ((el, id) => renderBody(el, muscles, id, show)) });
 }
 

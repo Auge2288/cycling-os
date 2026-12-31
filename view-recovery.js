@@ -6,6 +6,7 @@ import { recoveryChart, lineChart } from './charts.js';
 import { LEVEL } from './readiness.js';
 import { card, h, number, shortDate, dayName, STATUS, tag } from './dom.js';
 import { span } from './coach.js';
+import { board } from './arrange.js';
 import { muscleList, sorenessAsk, readyText, causeText } from './view-parts.js';
 
 let chosen = null;
@@ -39,9 +40,9 @@ export function render(root, ctx) {
   figure = renderStage(stage, { view: () => statusView(Object.fromEntries(Object.keys(MUSCLES).map((id) => [id, stateAt(id)])))(), selected: chosen, onSelect: (id) => { chosen = id; draw(); }, flat: (el, id) => renderBody(el, muscles, id, (x) => { chosen = x; draw(); }) });
   draw();
   const low = ctx.wide() ? 78 : 150; // am Computer teilen sich drei Karten die Spalte
-  root.replaceChildren(card({ title: 'Muskeln im Zeitverlauf', icon: 'body', at: [100, 84, 430, 971], head: when }, stage, h('div', { class: 'curve' }, title, chart, slider, text)),
-    card({ title: 'Muskelgruppen', icon: 'list', at: [545, 84, 428, 661], head: tag('estimated') }, listBox, h('p', { class: 'muted small' }, 'Coros nennt oft nur den Bereich, zum Beispiel „Beine/Hüfte“. Je ungenauer die Angabe, desto breiter die Spanne.')),
-    check, general(a), development(a, low), weight(ctx.data.weights ?? [], now, low));
+  board(root, ctx, 'recovery', 'columns', [['course', card({ title: 'Muskeln im Zeitverlauf', icon: 'body', at: [100, 84, 430, 971], head: when }, stage, h('div', { class: 'curve' }, title, chart, slider, text))],
+    ['muscles', card({ title: 'Muskelgruppen', icon: 'list', at: [545, 84, 428, 661], head: tag('estimated') }, listBox, h('p', { class: 'muted small' }, 'Coros nennt oft nur den Bereich, zum Beispiel „Beine/Hüfte“. Je ungenauer die Angabe, desto breiter die Spanne.'))],
+    ['soreness', check], ['general', general(a)], ['development', development(a, low)], ['weight', weight(ctx.data.weights ?? [], now, low)]]);
 }
 
 const kilos = (v) => v.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });

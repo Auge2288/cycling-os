@@ -71,3 +71,29 @@ export async function collect({ store, ask, save, now, show, stopped, months, on
   }
   store.complete = true;
 }
+
+export const DETAIL_VERSION = 2; // erhöhen, wenn sich die Auswertung ändert, dann wird neu geholt
+const TRIES = 3;
+// Holt je Radtour einmal die Aufzeichnung und behält Auswertung und Verlauf, keine Orte. Touren mit Leistungsmesser zuerst, dann fehlende, dann veraltete.
+// keep sichert den Verlauf einer Tour, drop entfernt die Verläufe gelöschter Touren.
+// Coros gibt je Tag nur 50 Dateien frei: Dann hört der Abruf auf und macht beim nächsten Mal weiter. Liefert { open, limit }.
+export async function fetchDetails({ rides, details, download, evaluate, save, show, stopped, keep = async () => {}, drop = async () => {} }) {
+  const known = new Set(rides.map((r) => r.id));
+  const lost = rides.length ? Object.keys(details).filter((id) => !known.has(id)) : [], rank = (r) => (r.power ? 0 : details[r.id]?.v ? 2 : 1);
+  if (lost.length) { await drop(lost); for (const id of lost) delete details[id]; }
+  const wanted = rides.filter((r) => details[r.id]?.v !== DETAIL_VERSION && !(details[r.id]?.tries >= TRIES)).sort((a, b) => rank(a) - rank(b) || b.at - a.at);
+  let fresh = 0, limit = false;
+  try {
+    for (const [i, ride] of wanted.entries()) {
+      if (stopped()) return { open: 0, limit };
+      show(`Leistungsdaten, Tour ${i + 1} von ${wanted.length}`);
+      let next, trace;
+      try { ({ trace, ...next } = { v: DETAIL_VERSION, ...evaluate(await download(ride.id.slice(6), ride.type)) }); } catch (e) { if (fatal(e)) throw e; if (e.code === 'limit') { limit = true; break; } next = { ...details[ride.id], tries: (details[ride.id]?.tries ?? 0) + 1 }; }
+      if (stopped()) return { open: 0, limit };
+      if (trace) await keep(ride.id, trace); // zuerst, denn mit der Auswertung gilt die Tour als fertig
+      details[ride.id] = next;
+      if (++fresh % SAVE_EVERY === 0) { await save(); fresh = 0; }
+    }
+  } finally { if (fresh && !stopped()) await save(); }
+  return { open: rides.filter((r) => details[r.id]?.v !== DETAIL_VERSION && !(details[r.id]?.tries >= TRIES)).length, limit };
+}

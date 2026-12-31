@@ -65,7 +65,18 @@ export const saveActivities = (value) => extra('readwrite', (s) => s.put(value, 
 // Aus Garmin-Dateien Gelesenes. Lässt sich aus den Dateien neu einlesen und gehört deshalb nicht in die Sicherung.
 export const loadGarmin = () => extra('readonly', (s) => s.get('garmin'));
 export const saveGarmin = (value) => extra('readwrite', (s) => (value ? s.put(value, 'garmin') : s.delete('garmin')));
-export const clearCycling = () => extra('readwrite', (s) => { ['activities', 'tours', 'cycling-files', 'cycling-profile', 'cycling-photo', 'cycling-records', 'garmin'].forEach((key) => s.delete(key)); });
+// Auswertungen der Sekundendaten je Radtour, ohne Standorte. Lassen sich jederzeit neu von Coros holen.
+export const loadDetails = async () => (await extra('readonly', (s) => s.get('cycling-details'))) ?? {};
+export const saveDetails = (value) => extra('readwrite', (s) => s.put(value, 'cycling-details'));
+// Verlauf je Tour einzeln, damit der Start schnell bleibt. Er wird erst beim Öffnen der Tour gelesen.
+const TRACE = 'cycling-trace:';
+export const saveTrace = (id, trace) => extra('readwrite', (s) => s.put(trace, TRACE + id));
+export const loadTrace = (id) => extra('readonly', (s) => s.get(TRACE + id));
+export const dropTraces = (ids) => extra('readwrite', (s) => { ids.forEach((id) => s.delete(TRACE + id)); });
+// Reihenfolge der Karten je Bereich, ohne Rad
+export const loadLayout = async () => (await extra('readonly', (s) => s.get('layout'))) ?? {};
+export const saveLayout = (value) => extra('readwrite', (s) => s.put(value, 'layout'));
+export const clearCycling = () => extra('readwrite', (s) => { ['activities', 'tours', 'cycling-files', 'cycling-profile', 'cycling-photo', 'cycling-records', 'cycling-layout', 'cycling-details', 'layout', 'garmin'].forEach((key) => s.delete(key)); s.delete(IDBKeyRange.bound(TRACE, `${TRACE}\uffff`)); });
 
 export async function save(data) {
   const copy = structuredClone(data); // Stand zum Zeitpunkt des Aufrufs
