@@ -682,7 +682,7 @@ window.CyclingOS.mount = async ({ embedded = false, weights = () => [] } = {}) =
     if (!chart?.count) { $('.course', box).innerHTML = part('Verlauf', empty(embedded && (t.twins ?? [id]).some((own) => own.startsWith('coros-')) ? 'Der Verlauf ist noch nicht geladen. Er kommt nach und nach von Coros, höchstens 50 Touren am Tag.' : 'Zu eingelesenen Dateien speichert die App keinen Verlauf.')); return; }
     $('.course', box).innerHTML = part('Verlauf', chart.html);
     if (trace.watts && D.ftp) $('.efforts', box).innerHTML = part('Intervalle', `${parts.length ? `<table class="tight"><thead><tr><th>Ab</th><th>Dauer</th><th>Ø Watt</th><th>% FTP</th><th>Puls</th></tr></thead><tbody>${parts.map((x) => `<tr><td>${duration(x.from)}</td><td>${duration(x.secs)}</td><td><b>${f(x.watts)}</b></td><td>${f(x.watts / D.ftp * 100)}</td><td>${x.hr ?? '–'}</td></tr>`).join('')}</tbody></table>` : empty('Keine in dieser Tour.')}<p class="why" style="margin-top:8px">Eigene Festlegung der App: mindestens eine Minute mit 90 % deiner FTP. Lücken bis 10 Sekunden zählen mit.</p>`);
-    const input = $('.trace input', box), line = $('.trace .cursor', box), reading = $('.reading', box); let held = false;
+    const pad = $('.trace', box), input = $('input', pad), line = $('.trace .cursor', box), reading = $('.reading', box);
     reading.textContent = mobile() ? 'Fahr mit dem Finger über den Verlauf.' : 'Fahr mit der Maus über den Verlauf.';
     const show = (i) => {
       const x = i / Math.max(1, chart.count - 1) * W; for (const k of ['x1', 'x2']) line.setAttribute(k, x); line.setAttribute('visibility', 'visible'); input.value = i;
@@ -691,9 +691,8 @@ window.CyclingOS.mount = async ({ embedded = false, weights = () => [] } = {}) =
       input.setAttribute('aria-valuetext', `${duration(i * trace.step)}: ${values.map(([name, v]) => `${name} ${v}`).join(', ')}`);
     };
     const at = (e) => { const r = input.getBoundingClientRect(); show(Math.round(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * (chart.count - 1))); };
-    input.addEventListener('pointerdown', (e) => { held = true; at(e); }); input.addEventListener('pointermove', at);
-    for (const type of ['pointerup', 'pointercancel']) input.addEventListener(type, (e) => { held = false; if (type === 'pointerup') at(e); });
-    input.addEventListener('input', () => { if (!held) show(Number(input.value)); });
+    for (const type of ['pointerdown', 'pointermove']) pad.addEventListener(type, at); // nicht am Regler: Safari auf dem iPhone verschluckt dort Berührungen
+    input.addEventListener('input', () => show(Number(input.value)));
   }
 
   async function saveProfile(next) { state.ftp = next.ftp ?? null; state.hrSet = Boolean(next.maxHr); state.profile = { ...DEFAULTS, ...next }; await write('cycling-profile', next); compute(); draw(); dispatchEvent(new Event('rider')); }

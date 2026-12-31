@@ -244,9 +244,9 @@ dialog.tour-view h3 { font-size: 15px; font-weight: 600; color: var(--warm); mar
 .tour-parts section { padding-top: 1px; }
 .reading { min-height: 24px; display: flex; flex-wrap: wrap; gap: 2px 16px; color: var(--muted); font-size: 14px; font-weight: 600; }
 .reading b { color: var(--warm); min-width: 62px; }
-.trace { position: relative; border-radius: 8px; }
+.trace { position: relative; border-radius: 8px; cursor: crosshair; touch-action: pan-y; -webkit-user-select: none; user-select: none; }
 .trace svg { display: block; width: 100%; height: auto; }
-.trace input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: crosshair; touch-action: pan-y; }
+.trace input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; pointer-events: none; }
 .trace:has(input:focus-visible) { outline: 2px solid var(--amber); outline-offset: 4px; }
 .mobile dialog.tour-view { width: 100%; max-width: 640px; height: 100dvh; max-height: 100dvh; border-radius: 0; padding: 0 18px calc(28px + env(safe-area-inset-bottom)); }
 .mobile .tour-head { margin: 0 -18px; padding: calc(12px + env(safe-area-inset-top)) 18px 10px; }
